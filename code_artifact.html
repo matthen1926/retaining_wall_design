@@ -1,0 +1,1772 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { 
+  Layers, 
+  Settings, 
+  ShieldCheck, 
+  Trash2, 
+  Plus, 
+  RefreshCw, 
+  Info, 
+  BookOpen, 
+  Compass, 
+  FileText,
+  AlertTriangle,
+  HelpCircle,
+  Globe,
+  ArrowRightLeft
+} from 'lucide-react';
+
+// ==========================================
+// 土質預設 (Soil Presets)
+// ==========================================
+const SOIL_PRESETS_ZH = [
+  { name: '鬆散砂土 (Loose Sand)', type: 'drained', gamma: 17, phi: 28, c: 0, su: 0 },
+  { name: '中密砂土 (Medium Sand)', type: 'drained', gamma: 19, phi: 32, c: 0, su: 0 },
+  { name: '密實砂土 (Dense Sand)', type: 'drained', gamma: 20, phi: 38, c: 0, su: 0 },
+  { name: '軟弱黏土 (Soft Clay)', type: 'undrained', gamma: 16, phi: 0, c: 0, su: 20 },
+  { name: '中硬黏土 (Medium Clay)', type: 'undrained', gamma: 18, phi: 0, c: 0, su: 50 },
+  { name: '堅硬黏土 (Stiff Clay)', type: 'undrained', gamma: 19, phi: 0, c: 0, su: 100 }
+];
+
+const SOIL_PRESETS_EN = [
+  { name: 'Loose Sand', type: 'drained', gamma: 17, phi: 28, c: 0, su: 0 },
+  { name: 'Medium Sand', type: 'drained', gamma: 19, phi: 32, c: 0, su: 0 },
+  { name: 'Dense Sand', type: 'drained', gamma: 20, phi: 38, c: 0, su: 0 },
+  { name: 'Soft Clay', type: 'undrained', gamma: 16, phi: 0, c: 0, su: 20 },
+  { name: 'Medium Clay', type: 'undrained', gamma: 18, phi: 0, c: 0, su: 50 },
+  { name: 'Stiff Clay', type: 'undrained', gamma: 19, phi: 0, c: 0, su: 100 }
+];
+
+export default function App() {
+  // ==========================================
+  // 全局設定：規範/語言模式
+  // ==========================================
+  // 'HK_ZH' (香港Geoguide 1 / 繁體中文) | 'AS_EN' (Australian Standard AS 4678 / English)
+  const [standardMode, setStandardMode] = useState('HK_ZH'); 
+  const [activeTab, setActiveTab] = useState('vertical'); // 'vertical' | 'earth' | 'principles'
+
+  // ==========================================
+  // 澳洲規範 AS 4678 特有參數
+  // ==========================================
+  const [asStructureClass, setAsStructureClass] = useState('B'); // Class A, B, or C
+
+  // ==========================================
+  // 自定義外部附加力 (Custom External Force Behind Wall)
+  // ==========================================
+  const [extForce, setExtForce] = useState({
+    magnitude: 30.0,  // 力的大小 (kN/m)
+    angle: 0.0,       // 力的方向 (Degrees, 0 = 水平推牆, 90 = 垂直向下)
+    distance: 1.5,    // 與牆之間的距離 X_f (m)
+    depth: 1.0,       // 施加起始深度 Z_f (m)
+    length: 1.0       // 作用長度/分佈長度 L_f (m)
+  });
+
+  // ==========================================
+  // 1. 垂直嵌入式擋土牆 狀態 (Vertical Wall)
+  // ==========================================
+  const [vWallHeight, setVWallHeight] = useState(5.0); // 挖土深度 H (m)
+  const [vWallEmbed, setVWallEmbed] = useState(4.0);   // 嵌入深度 D (m)
+  const [vWaterTable, setVWaterTable] = useState(3.0); // 地下水位深度 (m)
+  const [vSurcharge, setVSurcharge] = useState(10.0);   // 地表超載 (kPa)
+  
+  const [vLayers, setVLayers] = useState([
+    { id: '1', name: '表層砂土 (Top Sand)', type: 'drained', thick: 3.0, gamma: 18, phi: 30, c: 0, su: 0 },
+    { id: '2', name: '軟弱黏土 (Soft Clay)', type: 'undrained', thick: 3.0, gamma: 17, phi: 0, c: 0, su: 25 },
+    { id: '3', name: '深部砂礫 (Gravel Layer)', type: 'drained', thick: 6.0, gamma: 20, phi: 36, c: 0, su: 0 }
+  ]);
+
+  // ==========================================
+  // 2. 重力/懸臂式擋土牆 狀態 (Earth Retaining Wall)
+  // ==========================================
+  const [eStemHeight, setEStemHeight] = useState(4.5);   // 牆身高度 H (m)
+  const [eBaseWidth, setEBaseWidth] = useState(3.2);     // 底版寬度 B (m)
+  const [eStemTop, setEStemTop] = useState(0.3);         // 牆頂厚度 (m)
+  const [eStemBottom, setEStemBottom] = useState(0.5);   // 牆底厚度 (m)
+  const [eToeWidth, setEToeWidth] = useState(0.8);       // 趾部寬度 (m)
+  const [eBaseThick, setEBaseThick] = useState(0.6);     // 底版厚度 (m)
+  const [eEmbedDepth, setEEmbedDepth] = useState(1.0);   // 前側埋深 Df (m)
+  const [eWaterTable, setEWaterTable] = useState(4.0);   // 背填地下水位深度 (m)
+  const [eSurcharge, setESurcharge] = useState(15.0);     // 地表超載 (kPa)
+
+  const [eLayers, setELayers] = useState([
+    { id: '1', name: '上部回填砂 (Upper Sand)', type: 'drained', thick: 3.0, gamma: 18, phi: 30, c: 0, su: 0 },
+    { id: '2', name: '下部排水土 (Lower Soil)', type: 'drained', thick: 4.0, gamma: 19, phi: 32, c: 2, su: 0 }
+  ]);
+
+  const [eFoundSoil, setEFoundSoil] = useState({
+    name: '基礎持力層 (Bearing Stratum)',
+    gamma: 19,
+    phi: 24,
+    c: 30,
+    su: 80,
+    type: 'drained',
+    usePassiveResistance: true
+  });
+
+  // ==========================================
+  // Canvas Refs
+  // ==========================================
+  const vCanvasRef = useRef(null);
+  const eCanvasRef = useRef(null);
+
+  // ==========================================
+  // 澳洲規範 AS 4678 折減系數與荷載系數定義
+  // ==========================================
+  const asFactors = useMemo(() => {
+    // AS 4678 Table 5.1 & Table 5.2 簡化對標
+    let phi_g = 0.75; // Strength reduction factor for soil (Class B)
+    if (asStructureClass === 'A') phi_g = 0.85;
+    if (asStructureClass === 'C') phi_g = 0.65;
+
+    return {
+      phi_g,               // 土體抗剪強度折減系數 (φ)
+      gamma_G_unfav: 1.25,  // 不利恆載系數 (Soil weight pushing)
+      gamma_G_fav: 0.80,    // 有利恆載系數 (Wall self-weight resisting)
+      gamma_Q: 1.50,        // 活載與外力系數
+      phi_g_concrete: 0.90  // 混凝土抗壓抗剪折減
+    };
+  }, [asStructureClass]);
+
+  // ==========================================
+  // 彈性半無限體應力分佈：Boussinesq 公式反射修正
+  // 計算外部荷載引起的側向附加壓力 Δσ_h
+  // ==========================================
+  const calculateDeltaSigmaH = (z, force, totalH) => {
+    const { magnitude, angle, distance: x, depth: z_f, length: l_f } = force;
+    if (magnitude <= 0) return 0;
+
+    const angleRad = (angle * Math.PI) / 180;
+    const F_h = magnitude * Math.cos(angleRad);
+    const F_v = magnitude * Math.sin(angleRad);
+
+    // 如果作用長度 L_f > 0，則進行區間積分，否則視為集中力
+    const numPoints = 10;
+    const dz_load = Math.max(0.1, l_f) / numPoints;
+    let sumDeltaSigma = 0;
+
+    for (let i = 0; i < numPoints; i++) {
+      const currZ_load = z_f + i * dz_load;
+      const relativeZ = z - currZ_load;
+
+      // 集中力分量
+      const dF_h = F_h / numPoints;
+      const dF_v = F_v / numPoints;
+
+      let delta_h = 0;
+      let delta_v = 0;
+
+      if (x === 0) {
+        // 直接施加在牆體上的外力：直接疊加
+        if (z >= currZ_load && z <= currZ_load + dz_load) {
+          sumDeltaSigma += (dF_h / dz_load);
+        }
+        continue;
+      }
+
+      // 經典 Boussinesq 線荷載公式 (帶有剛性牆反射 2 倍修正)
+      if (relativeZ > 0) {
+        const R2 = x * x + relativeZ * relativeZ;
+        // 垂直線荷載引起的側向壓力 (Terzaghi 修正公式)
+        delta_v = (4 * dF_v / Math.PI) * (x * x * relativeZ) / (R2 * R2);
+        
+        // 水平線荷載引起的側向壓力
+        delta_h = (4 * dF_h / Math.PI) * (x * relativeZ * relativeZ) / (R2 * R2);
+      }
+
+      sumDeltaSigma += (delta_v + delta_h);
+    }
+
+    return isNaN(sumDeltaSigma) ? 0 : sumDeltaSigma;
+  };
+
+  // ==========================================
+  // 更新土層數值
+  // ==========================================
+  const handleLayerChange = (tab, index, field, value) => {
+    const layers = tab === 'vertical' ? [...vLayers] : [...eLayers];
+    let parsedValue = value;
+    if (field !== 'name' && field !== 'type') {
+      parsedValue = parseFloat(value) || 0;
+    }
+    layers[index][field] = parsedValue;
+    if (tab === 'vertical') setVLayers(layers);
+    else setELayers(layers);
+  };
+
+  const addLayer = (tab) => {
+    const layers = tab === 'vertical' ? vLayers : eLayers;
+    const newId = (layers.length + 1).toString();
+    const newLayer = {
+      id: newId,
+      name: standardMode === 'HK_ZH' ? `新土層 ${newId}` : `New Layer ${newId}`,
+      type: 'drained',
+      thick: 2.5,
+      gamma: 18,
+      phi: 30,
+      c: 0,
+      su: 0
+    };
+    if (tab === 'vertical') {
+      setVLayers([...vLayers, newLayer]);
+    } else {
+      setELayers([...eLayers, newLayer]);
+    }
+  };
+
+  const removeLayer = (tab, index) => {
+    const layers = tab === 'vertical' ? [...vLayers] : [...eLayers];
+    if (layers.length <= 1) return;
+    layers.splice(index, 1);
+    if (tab === 'vertical') setVLayers(layers);
+    else setELayers(layers);
+  };
+
+  const applyPreset = (tab, index, preset) => {
+    const layers = tab === 'vertical' ? [...vLayers] : [...eLayers];
+    layers[index] = {
+      ...layers[index],
+      name: preset.name.split(' ')[0],
+      type: preset.type,
+      gamma: preset.gamma,
+      phi: preset.phi,
+      c: preset.c,
+      su: preset.su
+    };
+    if (tab === 'vertical') setVLayers(layers);
+    else setELayers(layers);
+  };
+
+  // ==========================================
+  // 核心力學計算：垂直嵌入式擋土牆 (離散微積分法)
+  // ==========================================
+  const vWallResults = useMemo(() => {
+    const totalWallLength = vWallHeight + vWallEmbed; 
+    const numSteps = 200; 
+    const dz = totalWallLength / numSteps;
+
+    let currentDepth = 0;
+    const vLayerBounds = vLayers.map(layer => {
+      const start = currentDepth;
+      const end = currentDepth + layer.thick;
+      currentDepth = end;
+      return { ...layer, start, end };
+    });
+
+    const getLayerAtDepth = (z) => {
+      const layer = vLayerBounds.find(l => z >= l.start && z <= l.end);
+      if (layer) return layer;
+      return vLayerBounds[vLayerBounds.length - 1];
+    };
+
+    let activeForceTotal = 0;
+    let activeMomentTotal = 0; 
+    let passiveForceTotal = 0;
+    let passiveMomentTotal = 0; 
+
+    // AS 4678 設計值變量
+    let asActiveForceTotal = 0;
+    let asActiveMomentTotal = 0;
+    let asPassiveForceTotal = 0;
+    let asPassiveMomentTotal = 0;
+
+    const points = [];
+
+    for (let i = 0; i <= numSteps; i++) {
+      const z = i * dz;
+      const layer = getLayerAtDepth(z);
+
+      // --- 1. 外部附加應力計算 (Boussinesq) ---
+      const deltaSigmaH = calculateDeltaSigmaH(z, extForce, totalWallLength);
+
+      // --- 2. 傳統安全係數分析 (HK Geoguide / Eurocode 7) ---
+      let sigmaV_active = 0;
+      for (let j = 0; j <= i; j++) {
+        const currZ = j * dz;
+        if (currZ > z) break;
+        const ly = getLayerAtDepth(currZ);
+        sigmaV_active += ly.gamma * dz;
+      }
+      sigmaV_active += vSurcharge;
+
+      const u_active = z > vWaterTable ? (z - vWaterTable) * 9.81 : 0;
+      const sigmaV_prime_active = Math.max(0, sigmaV_active - u_active);
+
+      let p_active_eff = 0;
+      if (layer.type === 'drained') {
+        const phiRad = (layer.phi * Math.PI) / 180;
+        const Ka = Math.tan(Math.PI / 4 - phiRad / 2) ** 2;
+        p_active_eff = sigmaV_prime_active * Ka - 2 * layer.c * Math.sqrt(Ka);
+      } else {
+        p_active_eff = sigmaV_active - 2 * layer.su;
+      }
+      p_active_eff = Math.max(0, p_active_eff);
+      
+      // 疊加外部自定義附加力造成的側向壓力
+      const p_active_total = p_active_eff + u_active + deltaSigmaH;
+
+      if (i > 0) {
+        const force_element = p_active_total * dz;
+        activeForceTotal += force_element;
+        activeMomentTotal += force_element * (totalWallLength - z);
+      }
+
+      // 被動側
+      let p_passive_total = 0;
+      if (z >= vWallHeight) {
+        let sigmaV_passive = 0;
+        for (let j = 0; j <= i; j++) {
+          const currZ = j * dz;
+          if (currZ < vWallHeight) continue;
+          if (currZ > z) break;
+          const ly = getLayerAtDepth(currZ);
+          sigmaV_passive += ly.gamma * dz * 1.0; 
+        }
+
+        const u_passive = z > vWallHeight ? (z - vWallHeight) * 9.81 * 1.0 : 0;
+        const sigmaV_prime_passive = Math.max(0, sigmaV_passive - u_passive);
+
+        let p_passive_eff = 0;
+        if (layer.type === 'drained') {
+          const phiRad = (layer.phi * Math.PI) / 180;
+          const Kp = Math.tan(Math.PI / 4 + phiRad / 2) ** 2;
+          p_passive_eff = sigmaV_prime_passive * Kp + 2 * layer.c * Math.sqrt(Kp);
+        } else {
+          p_passive_eff = sigmaV_passive + 2 * layer.su;
+        }
+        p_passive_total = p_passive_eff + u_passive;
+
+        if (i > 0) {
+          const force_element = p_passive_total * dz;
+          passiveForceTotal += force_element;
+          passiveMomentTotal += force_element * (totalWallLength - z);
+        }
+      }
+
+      // --- 3. 澳洲 AS 4678 極限狀態法強度折減與荷載分項計算 ---
+      // 土體強度折減
+      let phi_design = layer.phi;
+      let c_design = layer.c;
+      let su_design = layer.su;
+      if (layer.type === 'drained') {
+        const tanPhi_design = Math.tan((layer.phi * Math.PI) / 180) * asFactors.phi_g;
+        phi_design = (Math.atan(tanPhi_design) * 180) / Math.PI;
+        c_design = layer.c * asFactors.phi_g;
+      } else {
+        su_design = layer.su * asFactors.phi_g;
+      }
+
+      // 荷載放大
+      let as_sigmaV_active = 0;
+      for (let j = 0; j <= i; j++) {
+        const currZ = j * dz;
+        if (currZ > z) break;
+        const ly = getLayerAtDepth(currZ);
+        as_sigmaV_active += ly.gamma * dz * asFactors.gamma_G_unfav; // 放大不利土自重
+      }
+      as_sigmaV_active += vSurcharge * asFactors.gamma_Q; // 放大不利活載
+
+      const as_u_active = z > vWaterTable ? (z - vWaterTable) * 9.81 * asFactors.gamma_G_unfav : 0;
+      const as_sigmaV_prime_active = Math.max(0, as_sigmaV_active - as_u_active);
+
+      let as_p_active_eff = 0;
+      if (layer.type === 'drained') {
+        const phiRad_des = (phi_design * Math.PI) / 180;
+        const Ka_des = Math.tan(Math.PI / 4 - phiRad_des / 2) ** 2;
+        as_p_active_eff = as_sigmaV_prime_active * Ka_des - 2 * c_design * Math.sqrt(Ka_des);
+      } else {
+        as_p_active_eff = as_sigmaV_active - 2 * su_design;
+      }
+      as_p_active_eff = Math.max(0, as_p_active_eff);
+      
+      // 疊加外部力 (放大1.5倍)
+      const as_p_active_total = as_p_active_eff + as_u_active + (deltaSigmaH * asFactors.gamma_Q);
+
+      if (i > 0) {
+        const as_force_element = as_p_active_total * dz;
+        asActiveForceTotal += as_force_element;
+        asActiveMomentTotal += as_force_element * (totalWallLength - z);
+      }
+
+      // AS 4678 被動側抗力 (有利作用，需適度折減強度，且荷載系數 = 1.0)
+      let as_p_passive_total = 0;
+      if (z >= vWallHeight) {
+        let as_sigmaV_passive = 0;
+        for (let j = 0; j <= i; j++) {
+          const currZ = j * dz;
+          if (currZ < vWallHeight) continue;
+          if (currZ > z) break;
+          const ly = getLayerAtDepth(currZ);
+          as_sigmaV_passive += ly.gamma * dz * 1.0; 
+        }
+
+        const as_u_passive = z > vWallHeight ? (z - vWallHeight) * 9.81 * 1.0 : 0;
+        const as_sigmaV_prime_passive = Math.max(0, as_sigmaV_passive - as_u_passive);
+
+        let as_p_passive_eff = 0;
+        if (layer.type === 'drained') {
+          // 被動側土體強度折減
+          const phiRad_des_pass = (phi_design * Math.PI) / 180;
+          const Kp_des = Math.tan(Math.PI / 4 + phiRad_des_pass / 2) ** 2;
+          as_p_passive_eff = as_sigmaV_prime_passive * Kp_des + 2 * c_design * Math.sqrt(Kp_des);
+        } else {
+          as_p_passive_eff = as_sigmaV_passive + 2 * su_design;
+        }
+        as_p_passive_total = as_p_passive_eff + as_u_passive;
+
+        if (i > 0) {
+          const as_force_element = as_p_passive_total * dz;
+          asPassiveForceTotal += as_force_element;
+          asPassiveMomentTotal += as_force_element * (totalWallLength - z);
+        }
+      }
+
+      points.push({
+        z,
+        activeTotal: p_active_total,
+        passiveTotal: p_passive_total,
+        netPressure: p_passive_total - p_active_total,
+        deltaSigmaH,
+        layerName: layer.name
+      });
+    }
+
+    const fosRotation = activeMomentTotal > 0 ? (passiveMomentTotal / activeMomentTotal) : 999;
+    const fosTranslation = activeForceTotal > 0 ? (passiveForceTotal / activeForceTotal) : 999;
+
+    // AS 4678 設計結果驗算
+    const asRotationRatio = asActiveMomentTotal > 0 ? (asPassiveMomentTotal / asActiveMomentTotal) : 999;
+    const asTranslationRatio = asActiveForceTotal > 0 ? (asPassiveForceTotal / asActiveForceTotal) : 999;
+
+    return {
+      points,
+      activeForceTotal,
+      activeMomentTotal,
+      passiveForceTotal,
+      passiveMomentTotal,
+      fosRotation,
+      fosTranslation,
+      vLayerBounds,
+      totalWallLength,
+      asActiveMomentTotal,
+      asPassiveMomentTotal,
+      asRotationRatio,
+      asTranslationRatio
+    };
+  }, [vWallHeight, vWallEmbed, vWaterTable, vSurcharge, vLayers, extForce, asFactors, asStructureClass]);
+
+  // ==========================================
+  // 核心力學計算：重力/懸臂式擋土牆 (Earth Retaining Wall)
+  // ==========================================
+  const eWallResults = useMemo(() => {
+    const H_stem = eStemHeight;
+    const B = eBaseWidth;
+    const t_top = eStemTop;
+    const t_bot = eStemBottom;
+    const b_toe = eToeWidth;
+    const t_base = eBaseThick;
+    const H_total = H_stem + t_base;
+
+    let currentDepth = 0;
+    const eLayerBounds = eLayers.map(layer => {
+      const start = currentDepth;
+      const end = currentDepth + layer.thick;
+      currentDepth = end;
+      return { ...layer, start, end };
+    });
+
+    const getBackfillLayerAtDepth = (z) => {
+      const layer = eLayerBounds.find(l => z >= l.start && z <= l.end);
+      if (layer) return layer;
+      return eLayerBounds[eLayerBounds.length - 1];
+    };
+
+    const gamma_concrete = 24.0;
+
+    // --- 1. 計算自重及力矩 (以 Toe 趾部左下角為支點 (0,0)) ---
+    const W_base = B * t_base * gamma_concrete;
+    const arm_W_base = B / 2;
+    const M_W_base = W_base * arm_W_base;
+
+    const W_stem_rect = t_top * H_stem * gamma_concrete;
+    const arm_W_stem_rect = b_toe + t_top / 2;
+    const M_W_stem_rect = W_stem_rect * arm_W_stem_rect;
+
+    const tri_width = t_bot - t_top;
+    const W_stem_tri = 0.5 * tri_width * H_stem * gamma_concrete;
+    const arm_W_stem_tri = b_toe + t_top + tri_width / 3;
+    const M_W_stem_tri = W_stem_tri * arm_W_stem_tri;
+
+    // 踵部上方填土重量 (Heel Soil)
+    const heel_width = B - b_toe - t_bot;
+    let W_heel_soil = 0;
+    const dz = H_stem / 100;
+    for (let i = 0; i < 100; i++) {
+      const z = i * dz;
+      const ly = getBackfillLayerAtDepth(z);
+      W_heel_soil += ly.gamma * dz * heel_width;
+    }
+    const arm_heel_soil = b_toe + t_bot + heel_width / 2;
+    const M_heel_soil = W_heel_soil * arm_heel_soil;
+
+    const W_surcharge = eSurcharge * heel_width;
+    const M_surcharge = W_surcharge * arm_heel_soil;
+
+    // 傳統抵抗總力和力矩
+    const Total_Resisting_Force_V = W_base + W_stem_rect + W_stem_tri + W_heel_soil + W_surcharge;
+    const Total_Resisting_Moment = M_W_base + M_W_stem_rect + M_W_stem_tri + M_heel_soil + M_surcharge;
+
+    // --- 2. 外部附加力在重力牆後產生的主動壓力積分 ---
+    let Pa_horizontal = 0;
+    let Overturning_Moment = 0;
+    const numSteps = 100;
+    const dy = H_total / numSteps;
+
+    // 澳洲 AS 4678 設計應力累加
+    let as_Pa_horizontal = 0;
+    let as_Overturning_Moment = 0;
+
+    for (let i = 0; i <= numSteps; i++) {
+      const y = i * dy; 
+      const ly = getBackfillLayerAtDepth(y);
+
+      // 外部外力引起的應力增量
+      const deltaSigmaH = calculateDeltaSigmaH(y, extForce, H_total);
+
+      let sigmaV = eSurcharge;
+      for (let j = 0; j <= i; j++) {
+        const currY = j * dy;
+        if (currY > y) break;
+        const l = getBackfillLayerAtDepth(currY);
+        sigmaV += l.gamma * dy;
+      }
+
+      const u = y > eWaterTable ? (y - eWaterTable) * 9.81 : 0;
+      const sigmaV_prime = Math.max(0, sigmaV - u);
+
+      let pa_eff = 0;
+      if (ly.type === 'drained') {
+        const phiRad = (ly.phi * Math.PI) / 180;
+        const Ka = Math.tan(Math.PI / 4 - phiRad / 2) ** 2;
+        pa_eff = sigmaV_prime * Ka - 2 * ly.c * Math.sqrt(Ka);
+      } else {
+        pa_eff = sigmaV - 2 * ly.su;
+      }
+      pa_eff = Math.max(0, pa_eff);
+      const pa_total = pa_eff + u + deltaSigmaH;
+
+      if (i > 0) {
+        const force_elem = pa_total * dy;
+        Pa_horizontal += force_elem;
+        Overturning_Moment += force_elem * (H_total - y);
+      }
+
+      // AS 4678 極限狀態分析中的主動土壓力 (荷載分項系數)
+      let phi_design = ly.phi;
+      let c_design = ly.c;
+      if (ly.type === 'drained') {
+        const tanPhi_design = Math.tan((ly.phi * Math.PI) / 180) * asFactors.phi_g;
+        phi_design = (Math.atan(tanPhi_design) * 180) / Math.PI;
+        c_design = ly.c * asFactors.phi_g;
+      }
+
+      let as_sigmaV = eSurcharge * asFactors.gamma_Q;
+      for (let j = 0; j <= i; j++) {
+        const currY = j * dy;
+        if (currY > y) break;
+        const l = getBackfillLayerAtDepth(currY);
+        as_sigmaV += l.gamma * dy * asFactors.gamma_G_unfav;
+      }
+
+      const as_u = y > eWaterTable ? (y - eWaterTable) * 9.81 * asFactors.gamma_G_unfav : 0;
+      const as_sigmaV_prime = Math.max(0, as_sigmaV - as_u);
+
+      let as_pa_eff = 0;
+      if (ly.type === 'drained') {
+        const phiRad_des = (phi_design * Math.PI) / 180;
+        const Ka_des = Math.tan(Math.PI / 4 - phiRad_des / 2) ** 2;
+        as_pa_eff = as_sigmaV_prime * Ka_des - 2 * c_design * Math.sqrt(Ka_des);
+      } else {
+        as_pa_eff = as_sigmaV - 2 * (ly.su * asFactors.phi_g);
+      }
+      as_pa_eff = Math.max(0, as_pa_eff);
+      const as_pa_total = as_pa_eff + as_u + (deltaSigmaH * asFactors.gamma_Q);
+
+      if (i > 0) {
+        const as_force_elem = as_pa_total * dy;
+        as_Pa_horizontal += as_force_elem;
+        as_Overturning_Moment += as_force_elem * (H_total - y);
+      }
+    }
+
+    // 外部力的直接點作用力學影響
+    const extAngleRad = (extForce.angle * Math.PI) / 180;
+    const extF_h = extForce.magnitude * Math.cos(extAngleRad);
+    const extF_v = extForce.magnitude * Math.sin(extAngleRad);
+    
+    // 如果外部力作用在牆體直接接觸範圍內 (即 X_f = 0)
+    let directExtOverturningMoment = 0;
+    let directExtResistingMoment = 0;
+    if (extForce.distance === 0) {
+      directExtOverturningMoment = extF_h * (H_total - extForce.depth);
+      directExtResistingMoment = extF_v * (B - 0.2); // 假設偏心在踵部附近
+    }
+
+    const Final_Overturning_Moment = Overturning_Moment + directExtOverturningMoment;
+    const Final_Resisting_Moment = Total_Resisting_Moment + directExtResistingMoment;
+
+    // 被動阻力 (基底覆土)
+    let Pp_horizontal = 0;
+    if (eFoundSoil.usePassiveResistance && eEmbedDepth > 0) {
+      const phiRad = (eFoundSoil.phi * Math.PI) / 180;
+      const Kp = Math.tan(Math.PI / 4 + phiRad / 2) ** 2;
+      const sigmaV_prime_base = eFoundSoil.gamma * eEmbedDepth;
+      const pp_eff = sigmaV_prime_base * Kp + 2 * eFoundSoil.c * Math.sqrt(Kp);
+      Pp_horizontal = 0.5 * pp_eff * eEmbedDepth;
+    }
+
+    // --- 3. 穩定性安全係數 (FOS) ---
+    const fosOverturning = Final_Overturning_Moment > 0 ? (Final_Resisting_Moment / Final_Overturning_Moment) : 999;
+
+    const base_phi_rad = (eFoundSoil.phi * 2 / 3 * Math.PI) / 180;
+    const friction_coeff = Math.tan(base_phi_rad);
+    const base_adhesion = eFoundSoil.c * 0.6;
+
+    const Resisting_Sliding_Force = Total_Resisting_Force_V * friction_coeff + base_adhesion * B + Pp_horizontal + extF_v;
+    const fosSliding = (Pa_horizontal + extF_h) > 0 ? (Resisting_Sliding_Force / (Pa_horizontal + extF_h)) : 999;
+
+    // 偏心距與承載壓力
+    const Net_Moment = Final_Resisting_Moment - Final_Overturning_Moment;
+    const x_resultant = Total_Resisting_Force_V > 0 ? (Net_Moment / Total_Resisting_Force_V) : 0;
+    const eccentricity = B / 2 - x_resultant;
+    const max_allowed_e = B / 6;
+
+    let q_toe = 0;
+    let q_heel = 0;
+    if (Math.abs(eccentricity) <= max_allowed_e) {
+      q_toe = (Total_Resisting_Force_V / B) * (1 + (6 * eccentricity) / B);
+      q_heel = (Total_Resisting_Force_V / B) * (1 - (6 * eccentricity) / B);
+    } else {
+      q_toe = (2 * Total_Resisting_Force_V) / (3 * x_resultant);
+      q_heel = 0;
+    }
+
+    const B_prime = Math.max(0.1, B - 2 * Math.abs(eccentricity));
+    const phi_found_rad = (eFoundSoil.phi * Math.PI) / 180;
+    let Nq = 0, Nc = 0, Ngamma = 0;
+    if (eFoundSoil.phi > 0) {
+      Nq = Math.exp(Math.PI * Math.tan(phi_found_rad)) * (Math.tan(Math.PI / 4 + phi_found_rad / 2) ** 2);
+      Nc = (Nq - 1) / Math.tan(phi_found_rad);
+      Ngamma = 2 * (Nq + 1) * Math.tan(phi_found_rad);
+    } else {
+      Nq = 1.0; Nc = 5.14; Ngamma = 0.0;
+    }
+
+    const q0 = eFoundSoil.gamma * eEmbedDepth;
+    const q_ultimate = eFoundSoil.c * Nc + q0 * Nq + 0.5 * eFoundSoil.gamma * B_prime * Ngamma;
+    const fosBearing = q_toe > 0 ? (q_ultimate / q_toe) : 999;
+
+    // --- 4. 澳洲 AS 4678 極限狀態穩定性驗算 ---
+    // 在 AS 4678 中，抗滑抗傾覆驗算需乘上「有利/不利」荷載分項系數
+    const as_W_base = W_base * asFactors.gamma_G_fav;
+    const as_W_stem_rect = W_stem_rect * asFactors.gamma_G_fav;
+    const as_W_stem_tri = W_stem_tri * asFactors.gamma_G_fav;
+    const as_W_heel_soil = W_heel_soil * asFactors.gamma_G_fav;
+    
+    // 有利自重力矩 (穩定力矩)
+    const as_Design_Resisting_Moment = 
+      (as_W_base * arm_W_base) + 
+      (as_W_stem_rect * arm_W_stem_rect) + 
+      (as_W_stem_tri * arm_W_stem_tri) + 
+      (as_W_heel_soil * arm_heel_soil);
+
+    // 設計傾覆力矩 (已包含放大系數 1.25 / 1.5)
+    const as_Design_Overturning_Moment = as_Overturning_Moment + (directExtOverturningMoment * asFactors.gamma_Q);
+
+    const asOverturningRatio = as_Design_Overturning_Moment > 0 ? (as_Design_Resisting_Moment / as_Design_Overturning_Moment) : 999;
+
+    // AS 4678 抗滑移極限設計 (Design Shear Resistance Rd vs Design Sliding Force Sd)
+    const as_Sd = as_Pa_horizontal + (extF_h * asFactors.gamma_Q);
+    const as_Rd = 
+      (as_W_base + as_W_stem_rect + as_W_stem_tri + as_W_heel_soil) * Math.tan(base_phi_rad * asFactors.phi_g) + 
+      (base_adhesion * asFactors.phi_g) * B + 
+      (Pp_horizontal * asFactors.phi_g); // 被動抗力折減
+
+    const asSlidingRatio = as_Sd > 0 ? (as_Rd / as_Sd) : 999;
+
+    return {
+      W_base, W_stem_rect, W_stem_tri, W_heel_soil, W_surcharge,
+      Total_Resisting_Force_V,
+      Total_Resisting_Moment,
+      Pa_horizontal,
+      Overturning_Moment: Final_Overturning_Moment,
+      Pp_horizontal,
+      fosOverturning,
+      fosSliding,
+      eccentricity,
+      max_allowed_e,
+      q_toe,
+      q_heel,
+      q_ultimate,
+      fosBearing,
+      B_prime,
+      H_total,
+      // AS 4678 專屬指標
+      asOverturningRatio,
+      asSlidingRatio,
+      as_Design_Resisting_Moment,
+      as_Design_Overturning_Moment,
+      as_Rd,
+      as_Sd
+    };
+  }, [eStemHeight, eBaseWidth, eStemTop, eStemBottom, eToeWidth, eBaseThick, eEmbedDepth, eWaterTable, eSurcharge, eLayers, eFoundSoil, extForce, asFactors]);
+
+  // ==========================================
+  // 實時 Canvas 繪圖
+  // ==========================================
+  useEffect(() => {
+    if (activeTab === 'vertical') {
+      drawVerticalWall();
+    } else if (activeTab === 'earth') {
+      drawEarthWall();
+    }
+  }, [activeTab, standardMode, vWallHeight, vWallEmbed, vWaterTable, vSurcharge, vLayers, vWallResults, eStemHeight, eBaseWidth, eStemTop, eStemBottom, eToeWidth, eBaseThick, eEmbedDepth, eWaterTable, eSurcharge, eLayers, eFoundSoil, eWallResults, extForce]);
+
+  // 1. 垂直嵌入牆
+  const drawVerticalWall = () => {
+    const canvas = vCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const pad = 45;
+
+    const maxDepth = vWallResults.totalWallLength * 1.1;
+    const scaleY = (H - 2 * pad) / maxDepth;
+    const wallX = W / 2 - 30;
+
+    // A. 繪製土層 (右側與左側)
+    vWallResults.vLayerBounds.forEach((layer, index) => {
+      const topY = pad + layer.start * scaleY;
+      const botY = pad + Math.min(maxDepth, layer.end) * scaleY;
+      const height = botY - topY;
+
+      ctx.fillStyle = index % 2 === 0 ? 'rgba(210, 180, 140, 0.25)' : 'rgba(188, 143, 143, 0.25)';
+      ctx.fillRect(wallX, topY, W - wallX - pad, height);
+
+      const excavY = pad + vWallHeight * scaleY;
+      if (botY > excavY) {
+        const startY = Math.max(excavY, topY);
+        ctx.fillRect(pad, startY, wallX - pad, botY - startY);
+      }
+
+      ctx.fillStyle = '#4a5568';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(layer.name, wallX + 15, topY + 18);
+    });
+
+    // B. 開挖面線
+    const excavY = pad + vWallHeight * scaleY;
+    ctx.strokeStyle = '#e53e3e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pad, excavY);
+    ctx.lineTo(wallX, excavY);
+    ctx.stroke();
+
+    ctx.fillStyle = '#e53e3e';
+    ctx.fillText(standardMode === 'HK_ZH' ? `開挖面 H = ${vWallHeight.toFixed(1)}m` : `Excavation H = ${vWallHeight.toFixed(1)}m`, pad + 5, excavY - 5);
+
+    // C. 地下水位
+    if (vWaterTable < vWallResults.totalWallLength) {
+      const waterY = pad + vWaterTable * scaleY;
+      ctx.strokeStyle = '#3182ce';
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(wallX, waterY);
+      ctx.lineTo(W - pad, waterY);
+      ctx.stroke();
+
+      ctx.fillStyle = '#3182ce';
+      ctx.beginPath();
+      ctx.moveTo(wallX + 10, waterY);
+      ctx.lineTo(wallX + 15, waterY - 8);
+      ctx.lineTo(wallX + 5, waterY - 8);
+      ctx.fill();
+      ctx.setLineDash([]);
+      ctx.fillText(`GWT = -${vWaterTable.toFixed(1)}m`, wallX + 25, waterY - 5);
+    }
+
+    // D. 牆身
+    const wallTopY = pad;
+    const wallBotY = pad + vWallResults.totalWallLength * scaleY;
+    ctx.fillStyle = '#718096';
+    ctx.fillRect(wallX - 8, wallTopY, 16, wallBotY - wallTopY);
+    ctx.strokeStyle = '#2d3748';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(wallX - 8, wallTopY, 16, wallBotY - wallTopY);
+
+    // E. 繪製自定義外部附加力 (桃紅色箭頭)
+    if (extForce.magnitude > 0) {
+      const forceY = pad + extForce.depth * scaleY;
+      const forceX_start = wallX + extForce.distance * 50; // 水平間距縮放
+
+      ctx.strokeStyle = '#ec4899';
+      ctx.fillStyle = '#ec4899';
+      ctx.lineWidth = 3;
+
+      // 畫力的指向線
+      const rad = (extForce.angle * Math.PI) / 180;
+      const arrowLength = 50;
+      const forceX_end = forceX_start - arrowLength * Math.cos(rad);
+      const forceY_end = forceY + arrowLength * Math.sin(rad);
+
+      ctx.beginPath();
+      ctx.moveTo(forceX_start, forceY);
+      ctx.lineTo(forceX_end, forceY_end);
+      ctx.stroke();
+
+      // 箭頭帽
+      ctx.beginPath();
+      ctx.moveTo(forceX_end, forceY_end);
+      ctx.lineTo(forceX_end + 10 * Math.cos(rad - 0.5), forceY_end - 10 * Math.sin(rad - 0.5));
+      ctx.lineTo(forceX_end + 10 * Math.cos(rad + 0.5), forceY_end - 10 * Math.sin(rad + 0.5));
+      ctx.closePath();
+      ctx.fill();
+
+      // 作用長度分佈虛線範圍
+      if (extForce.length > 0) {
+        ctx.strokeStyle = 'rgba(236, 72, 153, 0.4)';
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(forceX_start, forceY);
+        ctx.lineTo(forceX_start, forceY + extForce.length * scaleY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(`F = ${extForce.magnitude} kN/m`, forceX_start + 8, forceY - 5);
+    }
+
+    // F. 側向應力包絡線 (Active Total 包含外力引起的應力凸起)
+    ctx.strokeStyle = '#14b8a6';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    vWallResults.points.forEach((pt, idx) => {
+      const y = pad + pt.z * scaleY;
+      const stressX = wallX - (pt.netPressure * 1.5); // 比例尺
+      if (idx === 0) ctx.moveTo(stressX, y);
+      else ctx.lineTo(stressX, y);
+    });
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(20, 184, 166, 0.15)';
+    ctx.beginPath();
+    vWallResults.points.forEach((pt, idx) => {
+      const y = pad + pt.z * scaleY;
+      const stressX = wallX - (pt.netPressure * 1.5);
+      if (idx === 0) ctx.moveTo(wallX, y);
+      ctx.lineTo(stressX, y);
+    });
+    ctx.lineTo(wallX, pad + vWallResults.totalWallLength * scaleY);
+    ctx.closePath();
+    ctx.fill();
+
+    // 基準線
+    ctx.strokeStyle = '#cbd5e0';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(wallX, pad);
+    ctx.lineTo(wallX, wallBotY);
+    ctx.stroke();
+  };
+
+  // 2. 重力式與懸臂式牆
+  const drawEarthWall = () => {
+    const canvas = eCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const pad = 50;
+
+    const totalH = eStemHeight + eBaseThick;
+    const scale = (H - 2 * pad) / (totalH * 1.2);
+
+    const originX = pad + 100;
+    const originY = H - pad - 30;
+
+    // A. 背填土地層
+    const wallRightX = originX + eBaseWidth * scale;
+    let currentDepth = 0;
+    eLayers.forEach((layer, idx) => {
+      const topY = originY - (totalH - currentDepth) * scale;
+      const botY = originY - (totalH - currentDepth - layer.thick) * scale;
+      const height = botY - topY;
+
+      ctx.fillStyle = idx % 2 === 0 ? 'rgba(210, 180, 140, 0.25)' : 'rgba(188, 143, 143, 0.25)';
+      ctx.fillRect(wallRightX, topY, W - wallRightX - 20, height);
+
+      ctx.fillStyle = '#718096';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(layer.name, wallRightX + 15, topY + 18);
+
+      currentDepth += layer.thick;
+    });
+
+    // B. 基底持力層
+    ctx.fillStyle = 'rgba(143, 188, 143, 0.3)';
+    ctx.fillRect(pad, originY, W - 2 * pad, pad + 30);
+
+    // C. 牆身繪製
+    const ptA = { x: originX, y: originY };
+    const ptB = { x: originX + eBaseWidth * scale, y: originY };
+    const ptC = { x: originX + eBaseWidth * scale, y: originY - eBaseThick * scale };
+    const ptD = { x: originX + (eToeWidth + eStemBottom) * scale, y: originY - eBaseThick * scale };
+    const ptE = { x: originX + (eToeWidth + eStemTop) * scale, y: originY - totalH * scale };
+    const ptF = { x: originX + eToeWidth * scale, y: originY - totalH * scale };
+    const ptG = { x: originX + eToeWidth * scale, y: originY - eBaseThick * scale };
+    const ptH = { x: originX, y: originY - eBaseThick * scale };
+
+    ctx.fillStyle = '#cbd5e0';
+    ctx.strokeStyle = '#4a5568';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(ptA.x, ptA.y);
+    ctx.lineTo(ptB.x, ptB.y);
+    ctx.lineTo(ptC.x, ptC.y);
+    ctx.lineTo(ptD.x, ptD.y);
+    ctx.lineTo(ptE.x, ptE.y);
+    ctx.lineTo(ptF.x, ptF.y);
+    ctx.lineTo(ptG.x, ptG.y);
+    ctx.lineTo(ptH.x, ptH.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // D. 基底應力分佈
+    ctx.strokeStyle = '#d69e2e';
+    ctx.lineWidth = 2;
+    const stressScale = 0.5;
+    const stressToeY = originY + eWallResults.q_toe * stressScale;
+    const stressHeelY = originY + eWallResults.q_heel * stressScale;
+
+    ctx.fillStyle = 'rgba(214, 158, 46, 0.15)';
+    ctx.beginPath();
+    ctx.moveTo(ptA.x, ptA.y);
+    ctx.lineTo(ptA.x, stressToeY);
+    ctx.lineTo(ptB.x, stressHeelY);
+    ctx.lineTo(ptB.x, ptB.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // E. 繪製自定義外部附加力 (重力牆背後)
+    if (extForce.magnitude > 0) {
+      const forceY = originY - (totalH - extForce.depth) * scale;
+      const forceX_start = wallRightX + extForce.distance * 50;
+
+      ctx.strokeStyle = '#ec4899';
+      ctx.fillStyle = '#ec4899';
+      ctx.lineWidth = 3;
+
+      const rad = (extForce.angle * Math.PI) / 180;
+      const arrowLength = 50;
+      const forceX_end = forceX_start - arrowLength * Math.cos(rad);
+      const forceY_end = forceY + arrowLength * Math.sin(rad);
+
+      ctx.beginPath();
+      ctx.moveTo(forceX_start, forceY);
+      ctx.lineTo(forceX_end, forceY_end);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(forceX_end, forceY_end);
+      ctx.lineTo(forceX_end + 10 * Math.cos(rad - 0.5), forceY_end - 10 * Math.sin(rad - 0.5));
+      ctx.lineTo(forceX_end + 10 * Math.cos(rad + 0.5), forceY_end - 10 * Math.sin(rad + 0.5));
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(`F = ${extForce.magnitude} kN/m`, forceX_start + 8, forceY - 5);
+    }
+
+    // F. 側向推力合力箭頭
+    const paArrowX = wallRightX + 40;
+    const paArrowY = originY - (totalH / 3) * scale;
+    ctx.strokeStyle = '#e53e3e';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(paArrowX + 40, paArrowY);
+    ctx.lineTo(paArrowX, paArrowY);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(paArrowX, paArrowY);
+    ctx.lineTo(paArrowX + 8, paArrowY - 6);
+    ctx.lineTo(paArrowX + 8, paArrowY + 6);
+    ctx.closePath();
+    ctx.fillStyle = '#e53e3e';
+    ctx.fill();
+    ctx.fillText(`Pa = ${eWallResults.Pa_horizontal.toFixed(1)} kN/m`, paArrowX + 10, paArrowY - 8);
+  };
+
+  return (
+    <div className="flex flex-col min-h-screen bg-slate-50 text-slate-800 font-sans">
+      
+      {/* 雙語/雙規範頁首 */}
+      <header className="bg-slate-900 text-white p-4 shadow-md flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="flex items-center space-x-3">
+          <Layers className="text-blue-400 w-10 h-10 shrink-0" />
+          <div>
+            <h1 className="text-xl font-black tracking-wide flex items-center gap-2">
+              <span>{standardMode === 'HK_ZH' ? '擋土牆自定義外力力學分析儀' : 'Retaining Wall & Surcharge Force Mechanic Analyzer'}</span>
+            </h1>
+            <p className="text-xs text-slate-400">
+              {standardMode === 'HK_ZH' 
+                ? '支持自定義側向附加力 (Boussinesq 理論) 及 歐盟/香港 (Geoguide 1) & 澳洲 (AS 4678) 雙規範'
+                : 'Advanced Geotechnical Platform supporting Custom Surcharge Point/Line Loads & AS 4678 / Geoguide 1'}
+            </p>
+          </div>
+        </div>
+
+        {/* 雙語規範切換器 */}
+        <div className="flex items-center space-x-2 shrink-0">
+          <button 
+            onClick={() => {
+              setStandardMode('HK_ZH');
+            }}
+            className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all border ${
+              standardMode === 'HK_ZH' 
+                ? 'bg-blue-600 border-blue-500 text-white shadow-lg shadow-blue-900/30' 
+                : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Globe className="w-4 h-4" />
+            <span>香港 / 歐盟規範 (繁體中文)</span>
+          </button>
+
+          <button 
+            onClick={() => {
+              setStandardMode('AS_EN');
+            }}
+            className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all border ${
+              standardMode === 'AS_EN' 
+                ? 'bg-emerald-600 border-emerald-500 text-white shadow-lg shadow-emerald-900/30' 
+                : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Globe className="w-4 h-4" />
+            <span>Australian Standard AS 4678 (English)</span>
+          </button>
+        </div>
+      </header>
+
+      {/* 導航分頁 */}
+      <div className="bg-slate-800 text-white px-6 py-2.5 flex justify-between items-center border-t border-slate-700">
+        <div className="flex space-x-2">
+          <button 
+            onClick={() => setActiveTab('vertical')}
+            className={`px-4 py-1.5 rounded-md text-xs font-semibold transition ${activeTab === 'vertical' ? 'bg-slate-700 text-white' : 'text-slate-300 hover:text-white'}`}
+          >
+            {standardMode === 'HK_ZH' ? '垂直嵌入式牆計算' : 'Vertical Embedded Wall'}
+          </button>
+          <button 
+            onClick={() => setActiveTab('earth')}
+            className={`px-4 py-1.5 rounded-md text-xs font-semibold transition ${activeTab === 'earth' ? 'bg-slate-700 text-white' : 'text-slate-300 hover:text-white'}`}
+          >
+            {standardMode === 'HK_ZH' ? '重力/懸臂式牆設計' : 'Gravity & Cantilever Wall'}
+          </button>
+          <button 
+            onClick={() => setActiveTab('principles')}
+            className={`px-4 py-1.5 rounded-md text-xs font-semibold transition ${activeTab === 'principles' ? 'bg-slate-700 text-white' : 'text-slate-300 hover:text-white'}`}
+          >
+            {standardMode === 'HK_ZH' ? '設計原理與公式' : 'Design Principles & Formulas'}
+          </button>
+        </div>
+
+        {/* 澳洲設計等級 */}
+        {standardMode === 'AS_EN' && (
+          <div className="flex items-center space-x-2 text-xs bg-slate-900/50 px-3 py-1 rounded border border-slate-700">
+            <span className="text-slate-400 font-semibold">AS 4678 Structure Class:</span>
+            <select 
+              value={asStructureClass}
+              onChange={(e) => setAsStructureClass(e.target.value)}
+              className="bg-slate-800 text-white rounded px-1.5 py-0.5 border border-slate-600 focus:outline-none"
+            >
+              <option value="A">Class A (Low Risk - φ_g = 0.85)</option>
+              <option value="B">Class B (Medium Risk - φ_g = 0.75)</option>
+              <option value="C">Class C (High Risk - φ_g = 0.65)</option>
+            </select>
+          </div>
+        )}
+      </div>
+
+      {/* 主工作區 */}
+      <main className="flex-1 p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        {/* ========================================================================= */}
+        {/* 左側：控制參數與地層定義 (7格) */}
+        {/* ========================================================================= */}
+        {activeTab !== 'principles' && (
+          <div className="lg:col-span-7 space-y-6">
+            
+            {/* 1. 自定義外部力設定 (Surcharge Point/Line Force) */}
+            <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+              <div className="flex items-center space-x-2 border-b pb-3 mb-4">
+                <Plus className="text-pink-500 w-5 h-5" />
+                <h2 className="text-base font-bold text-slate-800">
+                  {standardMode === 'HK_ZH' ? '牆後自定義外部附加力 (Boussinesq 半無限體理論)' : 'Custom Surcharge & Line Forces Behind Wall'}
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">
+                    {standardMode === 'HK_ZH' ? '力大小 F (kN/m)' : 'Magnitude (kN/m)'}
+                  </label>
+                  <input 
+                    type="number" step="5" value={extForce.magnitude} 
+                    onChange={(e) => setExtForce({ ...extForce, magnitude: Math.max(0, parseFloat(e.target.value) || 0) })}
+                    className="w-full px-3 py-2 border rounded-lg text-sm bg-pink-50/30 focus:ring-2 focus:ring-pink-500 outline-none font-bold text-pink-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">
+                    {standardMode === 'HK_ZH' ? '施加方向 (度)' : 'Direction Angle (°)'}
+                  </label>
+                  <input 
+                    type="number" step="5" min="0" max="90" value={extForce.angle} 
+                    onChange={(e) => setExtForce({ ...extForce, angle: Math.max(0, Math.min(90, parseFloat(e.target.value) || 0)) })}
+                    className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                  />
+                  <span className="text-[10px] text-slate-400 block mt-0.5">0°=水平推送, 90°=垂直</span>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">
+                    {standardMode === 'HK_ZH' ? '與牆間距 X (m)' : 'Distance to Wall (m)'}
+                  </label>
+                  <input 
+                    type="number" step="0.5" value={extForce.distance} 
+                    onChange={(e) => setExtForce({ ...extForce, distance: Math.max(0, parseFloat(e.target.value) || 0) })}
+                    className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                  />
+                  <span className="text-[10px] text-slate-400 block mt-0.5">0=直接作用於牆上</span>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">
+                    {standardMode === 'HK_ZH' ? '施加深度 Z (m)' : 'Start Depth (m)'}
+                  </label>
+                  <input 
+                    type="number" step="0.5" value={extForce.depth} 
+                    onChange={(e) => setExtForce({ ...extForce, depth: Math.max(0, parseFloat(e.target.value) || 0) })}
+                    className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">
+                    {standardMode === 'HK_ZH' ? '作用長度 L (m)' : 'Distribution (m)'}
+                  </label>
+                  <input 
+                    type="number" step="0.5" value={extForce.length} 
+                    onChange={(e) => setExtForce({ ...extForce, length: Math.max(0.1, parseFloat(e.target.value) || 0) })}
+                    className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 2. 幾何尺寸及邊界設定 */}
+            {activeTab === 'vertical' ? (
+              <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                <div className="flex items-center space-x-2 border-b pb-3 mb-4">
+                  <Settings className="text-blue-600 w-5 h-5" />
+                  <h2 className="text-base font-bold text-slate-800">
+                    {standardMode === 'HK_ZH' ? '垂直嵌入式牆體與邊界參數' : 'Vertical Embedded Wall Parameters'}
+                  </h2>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      {standardMode === 'HK_ZH' ? '挖土深度 H (m)' : 'Excavation Height H (m)'}
+                    </label>
+                    <input 
+                      type="number" step="0.5" value={vWallHeight} 
+                      onChange={(e) => setVWallHeight(Math.max(1, parseFloat(e.target.value) || 0))}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      {standardMode === 'HK_ZH' ? '嵌入深度 D (m)' : 'Embedment Depth D (m)'}
+                    </label>
+                    <input 
+                      type="number" step="0.5" value={vWallEmbed} 
+                      onChange={(e) => setVWallEmbed(Math.max(1, parseFloat(e.target.value) || 0))}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      {standardMode === 'HK_ZH' ? '水位深度 GWT (m)' : 'Water Table GWT (m)'}
+                    </label>
+                    <input 
+                      type="number" step="0.5" value={vWaterTable} 
+                      onChange={(e) => setVWaterTable(Math.max(0, parseFloat(e.target.value) || 0))}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      {standardMode === 'HK_ZH' ? '地表超載 q (kPa)' : 'Surcharge q (kPa)'}
+                    </label>
+                    <input 
+                      type="number" step="2" value={vSurcharge} 
+                      onChange={(e) => setVSurcharge(Math.max(0, parseFloat(e.target.value) || 0))}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* 重力牆/懸臂牆幾何 */
+              <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                <div className="flex items-center space-x-2 border-b pb-3 mb-4">
+                  <Settings className="text-blue-600 w-5 h-5" />
+                  <h2 className="text-base font-bold text-slate-800">
+                    {standardMode === 'HK_ZH' ? '重力牆/懸臂牆幾何尺寸' : 'Gravity / Cantilever Dimensions'}
+                  </h2>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      {standardMode === 'HK_ZH' ? '牆身高度 H (m)' : 'Stem Height H (m)'}
+                    </label>
+                    <input 
+                      type="number" step="0.1" value={eStemHeight} 
+                      onChange={(e) => setEStemHeight(Math.max(0.5, parseFloat(e.target.value) || 0))}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      {standardMode === 'HK_ZH' ? '底版寬度 B (m)' : 'Base Width B (m)'}
+                    </label>
+                    <input 
+                      type="number" step="0.1" value={eBaseWidth} 
+                      onChange={(e) => setEBaseWidth(Math.max(0.5, parseFloat(e.target.value) || 0))}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      {standardMode === 'HK_ZH' ? '趾部寬度 Toe (m)' : 'Toe Width (m)'}
+                    </label>
+                    <input 
+                      type="number" step="0.1" value={eToeWidth} 
+                      onChange={(e) => setEToeWidth(Math.max(0, parseFloat(e.target.value) || 0))}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      {standardMode === 'HK_ZH' ? '底版厚度 Base (m)' : 'Base Thickness (m)'}
+                    </label>
+                    <input 
+                      type="number" step="0.1" value={eBaseThick} 
+                      onChange={(e) => setEBaseThick(Math.max(0.1, parseFloat(e.target.value) || 0))}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      {standardMode === 'HK_ZH' ? '前側覆土埋深 Df' : 'Embedment Df (m)'}
+                    </label>
+                    <input 
+                      type="number" step="0.1" value={eEmbedDepth} 
+                      onChange={(e) => setEEmbedDepth(Math.max(0, parseFloat(e.target.value) || 0))}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      {standardMode === 'HK_ZH' ? '牆頂厚度 (m)' : 'Top Thickness (m)'}
+                    </label>
+                    <input 
+                      type="number" step="0.05" value={eStemTop} 
+                      onChange={(e) => setEStemTop(Math.max(0.1, parseFloat(e.target.value) || 0))}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      {standardMode === 'HK_ZH' ? '牆底厚度 (m)' : 'Bottom Thickness (m)'}
+                    </label>
+                    <input 
+                      type="number" step="0.05" value={eStemBottom} 
+                      onChange={(e) => setEStemBottom(Math.max(0.1, parseFloat(e.target.value) || 0))}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      {standardMode === 'HK_ZH' ? '背填超載 q (kPa)' : 'Surcharge q (kPa)'}
+                    </label>
+                    <input 
+                      type="number" step="2" value={eSurcharge} 
+                      onChange={(e) => setESurcharge(Math.max(0, parseFloat(e.target.value) || 0))}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 3. 多地層 Profile 控制 */}
+            <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+              <div className="flex justify-between items-center border-b pb-3 mb-4">
+                <div className="flex items-center space-x-2">
+                  <Layers className="text-blue-600 w-5 h-5" />
+                  <h2 className="text-base font-bold text-slate-800">
+                    {standardMode === 'HK_ZH' ? '多地層 Profile 設定 (由上至下)' : 'Soil Strata Profile (Top to Bottom)'}
+                  </h2>
+                </div>
+                <button 
+                  onClick={() => addLayer(activeTab)}
+                  className="flex items-center space-x-1 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg text-xs font-bold transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{standardMode === 'HK_ZH' ? '新增地層' : 'Add Strata'}</span>
+                </button>
+              </div>
+
+              <div className="space-y-4 max-h-[300px] overflow-y-auto pr-1">
+                {(activeTab === 'vertical' ? vLayers : eLayers).map((layer, index) => (
+                  <div key={layer.id} className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="bg-blue-600 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full">
+                        {standardMode === 'HK_ZH' ? `第 ${index + 1} 層` : `Layer ${index + 1}`}
+                      </span>
+                      <div className="flex items-center space-x-2">
+                        <select 
+                          onChange={(e) => {
+                            const p = (standardMode === 'HK_ZH' ? SOIL_PRESETS_ZH : SOIL_PRESETS_EN).find(x => x.name.includes(e.target.value));
+                            if (p) applyPreset(activeTab, index, p);
+                          }}
+                          className="text-xs bg-white border rounded px-1.5 py-0.5"
+                          defaultValue=""
+                        >
+                          <option value="" disabled>{standardMode === 'HK_ZH' ? '套用土質預設' : 'Apply Presets'}</option>
+                          {(standardMode === 'HK_ZH' ? SOIL_PRESETS_ZH : SOIL_PRESETS_EN).map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+                        </select>
+                        <button 
+                          onClick={() => removeLayer(activeTab, index)}
+                          className="text-red-500 hover:text-red-700 transition"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500">{standardMode === 'HK_ZH' ? '地層名稱' : 'Name'}</label>
+                        <input 
+                          type="text" value={layer.name}
+                          onChange={(e) => handleLayerChange(activeTab, index, 'name', e.target.value)}
+                          className="w-full px-2 py-1 border rounded text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500">{standardMode === 'HK_ZH' ? '層厚度 (m)' : 'Thickness (m)'}</label>
+                        <input 
+                          type="number" step="0.5" value={layer.thick}
+                          onChange={(e) => handleLayerChange(activeTab, index, 'thick', e.target.value)}
+                          className="w-full px-2 py-1 border rounded text-xs font-semibold text-blue-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500">{standardMode === 'HK_ZH' ? '單位重 γ (kN/m³)' : 'Unit Wt γ'}</label>
+                        <input 
+                          type="number" step="0.5" value={layer.gamma}
+                          onChange={(e) => handleLayerChange(activeTab, index, 'gamma', e.target.value)}
+                          className="w-full px-2 py-1 border rounded text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500">{standardMode === 'HK_ZH' ? '力學剪力分析' : 'Shear Analysis'}</label>
+                        <select 
+                          value={layer.type}
+                          onChange={(e) => handleLayerChange(activeTab, index, 'type', e.target.value)}
+                          className="w-full px-2 py-1 border rounded text-xs bg-white"
+                        >
+                          <option value="drained">{standardMode === 'HK_ZH' ? '排水 (砂土/長期)' : 'Drained (Sand/Long-term)'}</option>
+                          <option value="undrained">{standardMode === 'HK_ZH' ? '未排水 (短期黏土)' : 'Undrained (Clay/Short-term)'}</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {layer.type === 'drained' ? (
+                      <div className="grid grid-cols-2 gap-3 bg-blue-50/50 p-2 rounded">
+                        <div>
+                          <label className="block text-[10px] text-slate-500">{standardMode === 'HK_ZH' ? "內摩擦角 φ' (度)" : "Friction Angle φ' (°)"}</label>
+                          <input 
+                            type="number" step="1" value={layer.phi}
+                            onChange={(e) => handleLayerChange(activeTab, index, 'phi', e.target.value)}
+                            className="w-full px-2 py-0.5 border rounded text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-slate-500">{standardMode === 'HK_ZH' ? "粘聚力 c' (kPa)" : "Cohesion c' (kPa)"}</label>
+                          <input 
+                            type="number" step="1" value={layer.c}
+                            onChange={(e) => handleLayerChange(activeTab, index, 'c', e.target.value)}
+                            className="w-full px-2 py-0.5 border rounded text-xs"
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="bg-red-50/50 p-2 rounded">
+                        <label className="block text-[10px] text-slate-500">{standardMode === 'HK_ZH' ? '不排水剪力強度 su (kPa)' : 'Undrained Strength su (kPa)'}</label>
+                        <input 
+                          type="number" step="5" value={layer.su}
+                          onChange={(e) => handleLayerChange(activeTab, index, 'su', e.target.value)}
+                          className="w-full px-2 py-0.5 border rounded text-xs font-semibold text-red-600"
+                        />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 4. 基礎土層 (僅在重力牆模式顯示) */}
+            {activeTab === 'earth' && (
+              <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                <div className="flex items-center space-x-2 border-b pb-3 mb-4">
+                  <ShieldCheck className="text-emerald-600 w-5 h-5" />
+                  <h2 className="text-base font-bold text-slate-800">
+                    {standardMode === 'HK_ZH' ? '基礎持力層與滑動特性設定' : 'Foundation Stratum & Bearing Properties'}
+                  </h2>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">{standardMode === 'HK_ZH' ? '持力層重 γ' : 'Unit Wt γ'}</label>
+                    <input 
+                      type="number" step="0.5" value={eFoundSoil.gamma} 
+                      onChange={(e) => setEFoundSoil({ ...eFoundSoil, gamma: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">{standardMode === 'HK_ZH' ? '內摩擦角 φ' : 'Friction φ (°)'}</label>
+                    <input 
+                      type="number" step="1" value={eFoundSoil.phi} 
+                      onChange={(e) => setEFoundSoil({ ...eFoundSoil, phi: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">{standardMode === 'HK_ZH' ? '粘聚力 c (kPa)' : 'Cohesion c'}</label>
+                    <input 
+                      type="number" step="5" value={eFoundSoil.c} 
+                      onChange={(e) => setEFoundSoil({ ...eFoundSoil, c: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50"
+                    />
+                  </div>
+                  <div className="flex items-center pt-4">
+                    <label className="flex items-center space-x-2 cursor-pointer">
+                      <input 
+                        type="checkbox" checked={eFoundSoil.usePassiveResistance} 
+                        onChange={(e) => setEFoundSoil({ ...eFoundSoil, usePassiveResistance: e.target.checked })}
+                        className="rounded text-blue-600 w-4 h-4"
+                      />
+                      <span className="text-xs font-semibold text-slate-600">
+                        {standardMode === 'HK_ZH' ? '計入前側被動抗力' : 'Include Passive'}
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* 右側：計算結果與即時繪圖 (5格) */}
+        {/* ========================================================================= */}
+        {activeTab !== 'principles' && (
+          <div className="lg:col-span-5 space-y-6">
+            
+            {/* 1. 規範判定面板 */}
+            <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+              <div className="flex items-center space-x-2 border-b pb-3 mb-4">
+                <ShieldCheck className="text-teal-600 w-5 h-5" />
+                <h2 className="text-base font-bold text-slate-800">
+                  {standardMode === 'HK_ZH' ? '穩定性驗算結果 (FOS)' : 'Limit State Stability Checks (AS 4678)'}
+                </h2>
+              </div>
+
+              {activeTab === 'vertical' ? (
+                /* 垂直嵌入牆計算看板 */
+                <div className="space-y-4">
+                  {standardMode === 'HK_ZH' ? (
+                    /* 香港繁中 FOS 版 */
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="p-4 bg-slate-50 rounded-xl border flex flex-col justify-between">
+                        <span className="text-xs text-slate-500 font-semibold">抗旋轉安全係數 (FOS_rot)</span>
+                        <span className={`text-2xl font-black mt-2 ${vWallResults.fosRotation >= 1.5 ? 'text-teal-600' : 'text-red-500'}`}>
+                          {vWallResults.fosRotation.toFixed(3)}
+                        </span>
+                        <span className="text-[10px] text-slate-400 mt-1">規範目標值 ≥ 1.50</span>
+                      </div>
+                      <div className="p-4 bg-slate-50 rounded-xl border flex flex-col justify-between">
+                        <span className="text-xs text-slate-500 font-semibold">抗平移安全係數 (FOS_trans)</span>
+                        <span className={`text-2xl font-black mt-2 ${vWallResults.fosTranslation >= 1.5 ? 'text-teal-600' : 'text-red-500'}`}>
+                          {vWallResults.fosTranslation.toFixed(3)}
+                        </span>
+                        <span className="text-[10px] text-slate-400 mt-1">規範目標值 ≥ 1.50</span>
+                      </div>
+                    </div>
+                  ) : (
+                    /* 澳洲 AS 4678 設計極限版 */
+                    <div className="space-y-3">
+                      <div className="p-4 bg-slate-50 rounded-xl border space-y-2">
+                        <div className="flex justify-between items-center">
+                          <span className="text-xs font-bold text-slate-700">Design Rotation Resistance (Rd/Sd)</span>
+                          <span className={`text-lg font-black ${vWallResults.asRotationRatio >= 1.0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                            {vWallResults.asRotationRatio.toFixed(3)}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-500">
+                          AS 4678 LSD Check: Design stabilizing moment / Design active moment. Must be ≥ 1.00.
+                        </p>
+                      </div>
+
+                      <div className="p-4 bg-slate-50 rounded-xl border space-y-2">
+                        <div className="flex justify-between items-center">
+                          <span className="text-xs font-bold text-slate-700">Design Shear/Lateral Resistance (Rd/Sd)</span>
+                          <span className={`text-lg font-black ${vWallResults.asTranslationRatio >= 1.0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                            {vWallResults.asTranslationRatio.toFixed(3)}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-500">
+                          Design translation resisting force / Design driving force. Must be ≥ 1.00.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 警報提示 */}
+                  <div className="mt-2">
+                    {((standardMode === 'HK_ZH' && vWallResults.fosRotation >= 1.5 && vWallResults.fosTranslation >= 1.5) ||
+                      (standardMode === 'AS_EN' && vWallResults.asRotationRatio >= 1.0 && vWallResults.asTranslationRatio >= 1.0)) ? (
+                      <div className="p-3 bg-teal-50 border border-teal-200 text-teal-800 rounded-lg text-xs">
+                        <p className="font-bold">{standardMode === 'HK_ZH' ? '結構設計：安全' : 'Design Status: SAFE'}</p>
+                        <p className="text-[10px] mt-1 text-teal-700">
+                          {standardMode === 'HK_ZH' 
+                            ? '嵌入深度充分。主動側及外部力產生的推力矩在安全限界之內。' 
+                            : 'Embedment depth is sufficient. Design resistance exceeds factored driving effects.'}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-lg text-xs">
+                        <p className="font-bold">{standardMode === 'HK_ZH' ? '結構設計：不安全' : 'Design Status: UNSAFE'}</p>
+                        <p className="text-[10px] mt-1 text-red-700">
+                          {standardMode === 'HK_ZH' 
+                            ? '安全係數低於限界！請增加嵌入深度 D 或增大持力層參數。' 
+                            : 'Factored design driving effects exceed resisting limits. Increase Embedment D.'}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                /* 重力牆/懸臂牆計算看板 */
+                <div className="space-y-3">
+                  {standardMode === 'HK_ZH' ? (
+                    <>
+                      <div className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border">
+                        <span className="text-xs font-semibold text-slate-600">抗滑動安全係數 (FOS_sliding)</span>
+                        <span className={`text-lg font-black ${eWallResults.fosSliding >= 1.5 ? 'text-teal-600' : 'text-red-500'}`}>
+                          {eWallResults.fosSliding.toFixed(3)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border">
+                        <span className="text-xs font-semibold text-slate-600">抗傾覆安全係數 (FOS_overturning)</span>
+                        <span className={`text-lg font-black ${eWallResults.fosOverturning >= 2.0 ? 'text-teal-600' : 'text-red-500'}`}>
+                          {eWallResults.fosOverturning.toFixed(3)}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="p-3 bg-slate-50 rounded-xl border space-y-1">
+                        <div className="flex justify-between items-center">
+                          <span className="text-xs font-bold text-slate-700">AS 4678 Sliding Ratio (Rd / Sd)</span>
+                          <span className={`text-base font-black ${eWallResults.asSlidingRatio >= 1.0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                            {eWallResults.asSlidingRatio.toFixed(3)}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-500">Design Resistance (Rd): {eWallResults.as_Rd.toFixed(1)} kN, Design Force (Sd): {eWallResults.as_Sd.toFixed(1)} kN</p>
+                      </div>
+
+                      <div className="p-3 bg-slate-50 rounded-xl border space-y-1">
+                        <div className="flex justify-between items-center">
+                          <span className="text-xs font-bold text-slate-700">AS 4678 Overturning Ratio (Rd / Sd)</span>
+                          <span className={`text-base font-black ${eWallResults.asOverturningRatio >= 1.0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                            {eWallResults.asOverturningRatio.toFixed(3)}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-500">Factored Stabilizing: {eWallResults.as_Design_Resisting_Moment.toFixed(1)} kNm, Driving: {eWallResults.as_Design_Overturning_Moment.toFixed(1)} kNm</p>
+                      </div>
+                    </>
+                  )}
+
+                  {/* 偏心與基底應力 */}
+                  <div className="p-3 bg-slate-50 rounded-xl border space-y-2">
+                    <div className="flex justify-between text-xs">
+                      <span className="font-semibold text-slate-600">合力偏心距 e (m)</span>
+                      <span className={`font-bold ${Math.abs(eWallResults.eccentricity) <= eWallResults.max_allowed_e ? 'text-teal-600' : 'text-red-500'}`}>
+                        {eWallResults.eccentricity.toFixed(3)} m (限界: ±{eWallResults.max_allowed_e.toFixed(3)}m)
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                      <div 
+                        className={`h-1.5 rounded-full ${Math.abs(eWallResults.eccentricity) <= eWallResults.max_allowed_e ? 'bg-teal-500' : 'bg-red-500'}`}
+                        style={{ width: className => `${Math.min(100, (Math.abs(eWallResults.eccentricity) / eWallResults.max_allowed_e) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border">
+                    <div>
+                      <span className="text-xs font-semibold text-slate-600">{standardMode === 'HK_ZH' ? '承載力安全係數 (FOS)' : 'Bearing Capacity FOS'}</span>
+                      <p className="text-[9px] text-slate-400">極限: {eWallResults.q_ultimate.toFixed(1)} kPa</p>
+                    </div>
+                    <span className={`text-lg font-black ${eWallResults.fosBearing >= 3.0 ? 'text-teal-600' : 'text-red-500'}`}>
+                      {eWallResults.fosBearing.toFixed(3)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+            </div>
+
+            {/* 2. 即時力學 Canvas 繪圖 */}
+            <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+              <div className="flex justify-between items-center border-b pb-3 mb-4">
+                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  {standardMode === 'HK_ZH' ? '牆體及應力分佈渲染 (Canvas)' : 'Real-time Stress Profile Render'}
+                </h3>
+                <span className="text-[10px] bg-pink-50 text-pink-600 font-semibold px-2 py-0.5 rounded">
+                  {standardMode === 'HK_ZH' ? '自定義外力聯動中' : 'Surcharge Force Linked'}
+                </span>
+              </div>
+              <div className="flex justify-center bg-slate-900 rounded-xl p-2">
+                <canvas 
+                  ref={activeTab === 'vertical' ? vCanvasRef : eCanvasRef} 
+                  width={400} 
+                  height={activeTab === 'vertical' ? 460 : 400}
+                  className="w-full max-w-[400px] aspect-auto"
+                />
+              </div>
+              <p className="text-[10px] text-slate-400 mt-2 text-center leading-relaxed">
+                {standardMode === 'HK_ZH' 
+                  ? '* 桃紅色箭頭為外部附加力。綠色/黃色包絡線會顯示因外力引起的側向應力凸起(Stress Bulge)。' 
+                  : '* Neon Pink Arrow: Surcharge. Teal curve represents net active/passive pressure envelope.'}
+              </p>
+            </div>
+
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* TAB 3: 工程設計原理與規範對標頁 */}
+        {/* ========================================================================= */}
+        {activeTab === 'principles' && (
+          <div className="lg:col-span-12 bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-6">
+            <div>
+              <h2 className="text-lg font-black text-slate-800 flex items-center space-x-2">
+                <BookOpen className="text-blue-500" />
+                <span>
+                  {standardMode === 'HK_ZH' 
+                    ? '牆後自定義附加外力 (Boussinesq 理論) 與 澳洲規範 AS 4678 解析' 
+                    : 'Geotechnical Mechanics: Surcharge Line Loads & AS 4678 Standards'}
+                </span>
+              </h2>
+              <p className="text-slate-500 text-xs mt-1">
+                {standardMode === 'HK_ZH' 
+                  ? '介紹土力學如何利用半無限彈性體邊界修正，精確分析外部工程荷載對擋土結構的二次側向推力影響。'
+                  : 'An in-depth guide on elastic surcharge propagation theory and the Limit State philosophy of Australian Standards.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-4 border-r pr-6 border-slate-100">
+                <h3 className="font-bold text-slate-700 text-sm flex items-center space-x-1.5">
+                  <Compass className="text-amber-500 w-5 h-5" />
+                  <span>1. 彈性附加土壓力：Boussinesq 理論與剛性牆體反射修正</span>
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  當擋土牆背後存在高架道路柱、吊車基礎、或臨時堆料時，這些外力會通過土體向下傳遞。土力學中，我們將背填土簡化為<strong>半無限彈性體 (Elastic Semi-infinite Mass)</strong>。
+                </p>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  對於一條與擋土牆平行的水平線荷載 $P_v$（垂直向下）或 $P_h$（向牆方向水平推動），在距離牆面 $x$、深度 $z$ 處，其在剛性非屈服牆面產生的側向附加應力 $\Delta \sigma_h$ 如下：
+                </p>
+                <div className="bg-slate-50 p-3 rounded-lg text-xs space-y-2 font-mono">
+                  <p className="font-bold text-blue-600">A. 垂直外力 (Vertical Load Component):</p>
+                  <p>Δσ_h(z) = (4 * P_v / π) * (x² * z) / (x² + z²)²  [z ≥ z_load]</p>
+                  <p className="font-bold text-blue-600 mt-2">B. 水平外力 (Horizontal Load Component):</p>
+                  <p>Δσ_h(z) = (4 * P_h / π) * (x * z²) / (x² + z²)²</p>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  * <strong>反射系數 (Reflection Factor)</strong>：由於擋土牆體本身是剛性體（不允許土體自由發生側向位移），經典的 Boussinesq 開闊地面應力必須乘上 <strong>2 倍</strong> 的剛性反射因子修正，此修正已被內置於本計算引擎中。
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <h3 className="font-bold text-slate-700 text-sm flex items-center space-x-1.5">
+                  <FileText className="text-emerald-500 w-5 h-5" />
+                  <span>2. 澳洲規範 AS 4678: 結構極限狀態設計哲學</span>
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  與傳統的香港 Geoguide 1「總安全係數」不同，澳洲設計標準 <strong>AS 4678 (Earth-retaining structures)</strong> 採用的是<strong>極限狀態法 (Limit State Design, LSD)</strong>。其核心安全準則為：
+                </p>
+                <div className="bg-emerald-50 p-3 rounded-lg text-xs font-mono border border-emerald-100 text-emerald-900">
+                  <p className="font-bold">Design Capacity (Rd) ≥ Design Action Effect (Sd)</p>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed font-sans">
+                  <strong>{"材料折減系數 (\\phi_g)"}</strong>
+                  {"：AS 4678 引入了強度降低系數來折減土體參數。"}
+                  {"設計摩擦角 \\phi'_{des} = \\arctan(\\phi_g \\cdot \\tan\\phi')。"}
+                  {"其中 \\phi_g 根據結構的生命重要性與失效風險類別 (Structure Classification Class A/B/C) 確定："}
+                </p>
+                <ul className="list-disc pl-5 text-xs text-slate-600 space-y-1">
+                  <li><strong>Class A (Low risk)</strong>: $\phi_g = 0.85$ (土質數據充分且重要性低)</li>
+                  <li><strong>Class B (Medium risk)</strong>: $\phi_g = 0.75$ (標準民用擋土牆)</li>
+                  <li><strong>Class C (High risk)</strong>: $\phi_g = 0.65$ (深基坑、鄰近高鐵/高速公路)</li>
+                </ul>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  <strong>荷載放大系數 ($\gamma$)</strong>：對不利作用力（如主動土壓力的自重部分）乘以 1.25，外部活載附加力乘以 1.50；對有利作用（如牆體自重，用於防止牆體傾覆與滑動）則乘以有利恆載系數 0.80。
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+      </main>
+
+      {/* 頁尾 */}
+      <footer className="bg-slate-900 text-slate-400 text-center py-4 border-t border-slate-800 text-xs">
+        <p>© 2026 Geotechnical Surcharge & Multi-Standard Retaining Design Studio. AS 4678 & Geoguide 1 Compliant Engine.</p>
+      </footer>
+    </div>
+  );
+}
