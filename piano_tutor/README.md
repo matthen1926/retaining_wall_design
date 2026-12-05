@@ -37,8 +37,10 @@ PDF 同圖片要先裝最少一個 OMR 引擎 (MusicXML 同 MIDI 唔需要)：
   從 <https://github.com/Audiveris/audiveris/releases> 下載安裝，
   然後設定 `AUDIVERIS_CMD` (例如 `export AUDIVERIS_CMD=/opt/audiveris/bin/Audiveris`)，
   或者確保 `audiveris` 喺 PATH 入面。程式會優先使用 Audiveris。
-* **oemer** (純 Python，深度學習)：
-  `pip install oemer "onnxruntime==1.20.1"`。第一次用會自動下載模型；用 CPU 每頁大約要幾分鐘。
+* **oemer** (純 Python，深度學習，主要為手機影相嘅琴譜而設)：
+  `pip install oemer "onnxruntime==1.20.1"` (新版 onnxruntime 載入唔到佢個模型)。
+  第一次用會自動下載模型；用 CPU 每頁大約要 5 分鐘。⚠️ 實測對電腦排版嘅乾淨 PDF 經常失敗，
+  所以建議用 Audiveris。
 
 > 💡 OMR 唔會 100% 準確。如果有琴譜嘅 MusicXML (例如 MuseScore 可以匯出)，直接上載會準確得多。
 

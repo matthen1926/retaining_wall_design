@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -148,30 +149,39 @@ def _audiveris(cmd: str, src: Path, tmpdir: Path) -> list[Path]:
     )
     files = sorted(out.rglob("*.mxl")) + sorted(out.rglob("*.musicxml"))
     if not files:
-        raise ConversionError((proc.stderr or proc.stdout or "no output")[-800:])
+        raise ConversionError(_last_line(proc.stderr or proc.stdout))
     return files
 
 
 def _oemer(images: list[Path], tmpdir: Path) -> list[Path]:
+    exe = shutil.which("oemer")
+    base = [exe] if exe else [sys.executable, "-m", "oemer.ete"]
     results = []
     for i, img in enumerate(images):
-        out = tmpdir / f"oemer_{i}"
-        out.mkdir()
-        exe = shutil.which("oemer")
-        args = [exe] if exe else ["python", "-m", "oemer.ete"]
-        proc = subprocess.run(
-            [*args, "-o", str(out), str(img)],
-            capture_output=True,
-            text=True,
-            timeout=900,
-        )
-        found = sorted(out.glob("*.musicxml"))
-        if not found:
-            raise ConversionError(
-                f"第 {i + 1} 頁: " + (proc.stderr or proc.stdout or "no output")[-800:]
+        last_err = ""
+        # Default run first (de-warps photos); clean scans sometimes only work without it.
+        for extra in ([], ["--without-deskew"]):
+            out = tmpdir / f"oemer_{i}_{len(extra)}"
+            out.mkdir()
+            proc = subprocess.run(
+                [*base, *extra, "-o", str(out), str(img)],
+                capture_output=True,
+                text=True,
+                timeout=1800,
             )
-        results.extend(found)
+            found = sorted(out.glob("*.musicxml"))
+            if found:
+                results.extend(found)
+                break
+            last_err = _last_line(proc.stderr or proc.stdout)
+        else:
+            raise ConversionError(f"第 {i + 1} 頁無法辨識 ({last_err})")
     return results
+
+
+def _last_line(text: str) -> str:
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    return lines[-1][:300] if lines else "no output"
 
 
 def _pdf_to_images(pdf: Path, tmpdir: Path, dpi: int = 300) -> list[Path]:
