@@ -1,0 +1,8 @@
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+music21>=9.1
+pypdfium2>=4.30
+# Optional OMR engine for PDF / image sheet music (large download, slow on CPU).
+# oemer's models need onnxruntime 1.20.x; newer versions reject them.
+# pip install oemer "onnxruntime==1.20.1"

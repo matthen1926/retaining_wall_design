@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Piano Tutor 琴譜練習</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">🎹 Piano Tutor</div>
+
+    <label class="btn primary" title="支援 PDF、圖片 (PNG/JPG)、MusicXML、MIDI">
+      📄 上載琴譜
+      <input id="file" type="file" hidden
+             accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.musicxml,.xml,.mxl,.mid,.midi" />
+    </label>
+    <select id="songs" title="內置練習曲"></select>
+    <button id="download" class="btn" disabled title="下載轉換後的 MIDI">⬇ MIDI</button>
+
+    <span class="sep"></span>
+
+    <div class="seg" id="mode">
+      <button data-mode="practice" class="on">練習 (等你彈)</button>
+      <button data-mode="listen">示範播放</button>
+    </div>
+    <select id="hands" title="練習哪隻手">
+      <option value="both">雙手</option>
+      <option value="R">右手</option>
+      <option value="L">左手</option>
+    </select>
+    <button id="back" class="btn" title="上一步">⏮</button>
+    <button id="hint" class="btn" title="播放目前要彈的音">🔊 提示</button>
+    <button id="restart" class="btn" title="重新開始">↺ 重來</button>
+  </header>
+
+  <section class="status">
+    <div class="title" id="title">選擇一首歌或者上載琴譜</div>
+    <div class="next">下一步: <b id="nextKeys">—</b></div>
+    <div class="stats">
+      <span>進度 <b id="progress">0 / 0</b></span>
+      <span>準確度 <b id="accuracy">100%</b></span>
+    </div>
+    <div class="bar"><div id="bar"></div></div>
+  </section>
+
+  <main>
+    <canvas id="roll"></canvas>
+    <div id="overlay" class="overlay hidden"></div>
+  </main>
+
+  <footer>
+    <div class="group">
+      <b>輸入:</b>
+      <span id="midiStatus">MIDI: 連接中…</span>
+      <button id="mic" class="btn small">🎤 用咪聽真鋼琴</button>
+      <label title="咪高峰靈敏度">靈敏度 <input id="micSens" type="range" min="0.5" max="2" step="0.1" value="1" /></label>
+    </div>
+    <div class="group">
+      <b>電腦鍵盤:</b> A W S E D F T G Y H U J K = C D E F G A B C ·
+      Z / X 轉八度 (<span id="octave">C4</span>)
+    </div>
+    <div class="group">
+      <label><input id="sound" type="checkbox" checked /> 按鍵發聲</label>
+      <label><input id="midiSound" type="checkbox" /> MIDI 琴都經電腦發聲</label>
+      <label><input id="names" type="checkbox" checked /> 顯示音名</label>
+      <label>速度 <input id="tempo" type="range" min="0.25" max="1.5" step="0.05" value="1" /> <span id="tempoVal">100%</span></label>
+      <label>縮放 <input id="zoom" type="range" min="60" max="400" step="10" value="160" /></label>
+    </div>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
