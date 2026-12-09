@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>珀斯巴士到站</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Noto+Sans+HK:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a roadside stop sign — plain, glanceable, big numbers.
+   IDEA: the yellow plate on a bus-stop pole, with a departure board under it.
+   PICTURE: the board itself: route badge, direction, minutes.
+   COLOUR and TYPE: sign yellow plate, charcoal board, white text; Barlow Condensed for numbers, Noto Sans HK for words.
+   LAYOUT: one column, sign on top, nearby stops as chips, board below. */
+:root{color-scheme:light dark;--bg:light-dark(#eceae4,#121314);--ink:light-dark(#151515,#f1f1ee);--muted:light-dark(#5d5d58,#a3a39c);
+  --plate:#ffd21f;--plateInk:#141414;--board:#1c1e20;--row:#25282b;--line:#34383c;--live:#4fd18b;--warn:#ff8a5b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans HK",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:max(16px,3vw) 16px 48px}
+.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+.plate{background:var(--plate);color:var(--plateInk);border-radius:14px;padding:18px 20px 16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:center;box-shadow:0 2px 0 #c9a400,0 10px 24px rgb(0 0 0/.18)}
+.bus{width:64px;height:64px;grid-row:span 2;background:var(--plateInk);border-radius:12px;display:grid;place-items:center}
+.bus svg{width:42px;height:42px}
+.plate h1{margin:0;font-size:clamp(22px,5vw,34px);line-height:1.1;text-wrap:balance}
+.plate .sub{font-size:15px;display:flex;flex-wrap:wrap;gap:4px 14px}
+.plate .code{font-weight:700;font-size:20px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 10px;align-items:center}
+button,input{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid light-dark(#c9c7bf,#3a3d40);background:light-dark(#fff,#1d1f21);color:var(--ink);padding:0 14px}
+button{cursor:pointer;font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px solid #2f7de1;outline-offset:2px}
+.primary{background:var(--plateInk);color:var(--plate);border-color:var(--plateInk)}
+form{display:flex;gap:8px;flex:1 1 240px}form input{flex:1}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x proximity}
+.chip{flex:none;scroll-snap-align:start;text-align:start;min-height:52px;padding:6px 12px;line-height:1.25;font-weight:400;max-width:240px}
+.chip b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip small{color:var(--muted);white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--plate);color:var(--plateInk);border-color:#c9a400}
+.chip[aria-pressed=true] small{color:#3d3d3d}
+.board{background:var(--board);color:#f3f3ee;border-radius:14px;overflow:hidden;margin-top:6px}
+.bhead{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);font-size:14px;color:#b9bbb4}
+.bhead .clock{font-size:24px;color:#fff}
+.dep{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.dep:nth-child(even){background:var(--row)}
+.route{grid-row:span 2;border-radius:8px;height:52px;display:grid;place-items:center;font-size:30px;font-weight:700;background:#f3f3ee;color:#111;padding:0 4px;overflow:hidden;white-space:nowrap}
+.dir{font-weight:700;font-size:17px;line-height:1.3;overflow-wrap:anywhere}
+.dir span{color:#9fa29a;font-weight:400;font-size:14px;margin-inline-end:4px}
+.later{font-size:14px;color:#b9bbb4}
+.later .num{font-size:17px;color:#e4e4de}
+.mins{grid-row:span 2;text-align:end;white-space:nowrap;line-height:1}
+.mins .big{font-size:44px;font-weight:700}
+.mins .u{font-size:15px;color:#b9bbb4;margin-inline-start:3px}
+.mins .now{font-size:26px;font-weight:700;color:var(--plate)}
+.mins .t{display:block;font-size:14px;color:#9fa29a;margin-top:4px}
+.live{color:var(--live)}.late{color:var(--warn)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--live);margin-inline-end:5px;vertical-align:1px;animation:p 1.6s infinite}
+@keyframes p{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.dot{animation:none}}
+.cx .dir,.cx .big{text-decoration:line-through;opacity:.6}
+.msg{padding:28px 18px;text-align:center;color:#c9cbc4}
+.note{font-size:13px;color:var(--muted);margin-top:12px}
+@media(max-width:600px){.dep{grid-template-columns:58px minmax(0,1fr) auto;gap:2px 10px;padding:12px}.route{font-size:24px;height:46px}.mins .big{font-size:36px}.bus{width:52px;height:52px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="plate" id="plate">
+    <div class="bus" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="8" y="5" width="32" height="34" rx="6" fill="#ffd21f"/><rect x="12" y="11" width="24" height="12" rx="2" fill="#141414"/><circle cx="15" cy="31" r="2.6" fill="#141414"/><circle cx="33" cy="31" r="2.6" fill="#141414"/><rect x="11" y="38" width="6" height="6" rx="1.5" fill="#ffd21f"/><rect x="31" y="38" width="6" height="6" rx="1.5" fill="#ffd21f"/></svg></div>
+    <h1 id="stopName">正在搵你附近嘅車站…</h1>
+    <div class="sub" id="stopSub">需要定位權限</div>
+  </header>
+
+  <div class="bar">
+    <button class="primary" id="locate" type="button">重新定位</button>
+    <form id="search"><input id="q" inputmode="search" placeholder="站號或站名，例如 10351" aria-label="站號或站名"><button type="submit">搵</button></form>
+  </div>
+  <div class="chips" id="chips" aria-label="附近車站"></div>
+
+  <section class="board" aria-live="polite">
+    <div class="bhead"><span id="bmeta">下一班車</span><span class="clock num" id="clock">--:--</span></div>
+    <div id="deps"><div class="msg">等待定位…</div></div>
+  </section>
+  <p class="note" id="note">時間根據 Transperth 時間表計算。每 30 秒自動更新。</p>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const compass = d => ['北','東北','東','東南','南','西南','西','西北'][Math.round(d / 45) % 8];
+const store = { get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}} };
+let stops = [], current = null, timer = null;
+
+async function api(path) {
+  const r = await fetch(path);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+
+function setPlate(s) {
+  $('stopName').textContent = s ? s.name : '搵唔到車站';
+  const bits = [];
+  if (s?.code) bits.push(`<span class="code num">站號 ${esc(s.code)}</span>`);
+  if (s?.dist != null) bits.push(`<span>喺你${compass(s.bearing)}面約 ${esc(s.dist)} 米</span>`);
+  $('stopSub').innerHTML = bits.join('');
+}
+
+function renderChips() {
+  $('chips').innerHTML = stops.map((s, i) => `<button class="chip" type="button" data-i="${i}" aria-pressed="${current && s.id === current.id}">
+    <b>${esc(s.name)}</b><small>${s.code ? '#' + esc(s.code) + '・' : ''}${s.dist != null ? esc(s.dist) + ' 米 ' + compass(s.bearing) : ''}</small></button>`).join('');
+}
+
+// Group departures by route + direction, like a stop's departure board.
+function group(deps) {
+  const m = new Map();
+  for (const d of deps) {
+    const k = d.route + '|' + d.headsign;
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(d);
+  }
+  return [...m.values()].sort((a, b) => a[0].mins - b[0].mins);
+}
+
+function minsHtml(d) {
+  if (d.cancelled) return '<span class="now late">取消</span>';
+  if (d.mins <= 0) return '<span class="now">即將到站</span>';
+  return `<span class="big num">${d.mins}</span><span class="u">分鐘</span>`;
+}
+
+function renderDeps(data) {
+  $('clock').textContent = data.now;
+  $('bmeta').innerHTML = data.realtime ? '<span class="dot"></span>實時 + 時間表' : '時間表（非實時）';
+  const groups = group(data.departures);
+  if (!groups.length) { $('deps').innerHTML = '<div class="msg">未來 90 分鐘冇巴士經過呢個站</div>'; return; }
+  $('deps').innerHTML = groups.map(g => {
+    const d = g[0];
+    const bg = d.color ? `background:#${esc(d.color)};color:#${esc(d.textColor || 'fff')}` : '';
+    const late = d.live && d.delay ? `<span class="${d.delay > 0 ? 'late' : 'live'}">${d.delay > 0 ? '遲' : '早'} ${Math.abs(d.delay)} 分</span>` : (d.live ? '<span class="live">準時</span>' : '');
+    const later = g.slice(1, 4).map(x => `<span class="num">${x.cancelled ? '取消' : x.mins}</span>`).join('、');
+    return `<div class="dep${d.cancelled ? ' cx' : ''}">
+      <div class="route num" style="${bg}">${esc(d.route)}</div>
+      <div class="dir"><span>往</span>${esc(d.headsign)}</div>
+      <div class="mins">${minsHtml(d)}<span class="t num">${esc(d.eta)} ${late}</span></div>
+      <div class="later">${later ? '之後 ' + later + ' 分鐘' : '之後 90 分鐘內冇同線車'}</div>
+    </div>`;
+  }).join('');
+}
+
+async function load() {
+  if (!current) return;
+  try {
+    const data = await api('/api/departures?stop=' + encodeURIComponent(current.id));
+    renderDeps(data);
+  } catch (e) {
+    $('deps').innerHTML = `<div class="msg">讀取失敗：${esc(e.message)}</div>`;
+  }
+}
+
+function pick(s) {
+  current = s;
+  store.set('lastStop', s);
+  setPlate(s);
+  renderChips();
+  $('deps').innerHTML = '<div class="msg">載入中…</div>';
+  load();
+  clearInterval(timer);
+  timer = setInterval(load, 30000);
+}
+
+async function fromPosition(lat, lon) {
+  try {
+    const { stops: list } = await api(`/api/nearby?lat=${lat}&lon=${lon}`);
+    stops = list;
+    if (!list.length) { setPlate(null); $('deps').innerHTML = '<div class="msg">附近搵唔到巴士站</div>'; return; }
+    pick(list[0]);
+  } catch (e) {
+    $('deps').innerHTML = `<div class="msg">讀取失敗：${esc(e.message)}</div>`;
+  }
+}
+
+function locate() {
+  if (!navigator.geolocation) return noGeo('呢個瀏覽器唔支援定位');
+  $('stopName').textContent = '正在定位…';
+  navigator.geolocation.getCurrentPosition(
+    p => fromPosition(p.coords.latitude, p.coords.longitude),
+    e => noGeo(e.code === 1 ? '定位權限被拒絕' : '定位失敗'),
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+}
+
+function noGeo(why) {
+  const last = store.get('lastStop');
+  const https = location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1';
+  $('note').textContent = why + '。' + (https ? '手機要用 https 先可以定位，' : '') + '可以喺上面輸入站號（站牌上嘅五位數字）。';
+  if (last) { stops = [last]; pick(last); } else { setPlate(null); $('stopSub').textContent = why; $('deps').innerHTML = '<div class="msg">請輸入站號或站名</div>'; }
+}
+
+$('locate').addEventListener('click', locate);
+$('chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) pick(stops[+b.dataset.i]); });
+$('search').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if (!q) return;
+  try {
+    const { stops: list } = await api('/api/search?q=' + encodeURIComponent(q));
+    if (!list.length) { $('deps').innerHTML = '<div class="msg">搵唔到呢個站</div>'; return; }
+    stops = list;
+    pick(list[0]);
+  } catch (err) { $('deps').innerHTML = `<div class="msg">讀取失敗：${esc(err.message)}</div>`; }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+locate();
+}
+</script>
+</body>
+</html>
