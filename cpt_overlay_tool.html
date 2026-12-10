@@ -3,191 +3,295 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CPT 分析及疊加繪圖工具</title>
-<meta name="claude:search" content="A cone penetration test (CPT) interpretation tool in Traditional Chinese and English. Import CSV, TXT, AGS4 or Excel CPT soundings, map columns and units, compute normalised parameters, Ic and Robertson SBTn soil behaviour types plus derived Su, phi, Dr, N60, Vs, and draw overlaid depth profiles and an SBTn chart for several soundings. Exports the overlay plots as SVG or PNG and results as CSV, similar in purpose to CPT interpretation software.">
+<title>CPT Workbench – CPT 分析及繪圖</title>
+<meta name="claude:search" content="CPT Workbench is a desktop-style cone penetration test (CPT) interpretation program in Traditional Chinese and English. Batch import CSV, TXT, AGS4 or Excel soundings, compute Robertson SBTn soil behaviour types and derived parameters, and view overlaid depth profiles, SBTn charts and result tables. A report builder picks which plots become A4 or A3 sheets with an engineering title block (company logo, project, job and figure numbers, drawn and checked by) and exports multi-page PDF, PNG or SVG; projects save and reopen as files.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /*
-VOICE: a calm, exact engineering lab tool
-IDEA: the printed CPT log sheet: white paper plots pinned to an oxford-blue drafting board
-PICTURE: the live overlay profile itself, large, at the top of the work area
-COLOUR and TYPE: oxford blue band, white paper, magenta for actions; Red Hat Display + Red Hat Text
-LAYOUT: title band; left rail with soundings and parameters; right: tabs holding the plot paper
+VOICE: a calm, exact engineering desktop program
+IDEA: a drawing office workbench: project tree on the left, plot paper in the middle, sheets with a title block going out
+PICTURE: the live overlay profile and the paper sheet preview, both drawn on white paper
+COLOUR and TYPE: oxford blue tool band, white paper, magenta for the primary action; Red Hat Display + Red Hat Text
+LAYOUT: toolbar band, side panel, tabbed workspace, status bar; fills the window like an application
 */
-:root{color-scheme:light dark;--bg:light-dark(#e9edf5,#070f26);--panel:light-dark(#fff,#0f1b3d);--ink:light-dark(#0e1630,#e6ebf7);--mut:light-dark(#56607e,#9aa6c4);--line:light-dark(#d4dae8,#26345c);--band:#0b1f4b;--acc:#e0115f;--accd:#b80d4d;--soft:light-dark(#f4f6fb,#13224a)}
+:root{color-scheme:light dark;--bg:light-dark(#e9edf5,#070f26);--panel:light-dark(#fff,#0f1b3d);--ink:light-dark(#0e1630,#e6ebf7);--mut:light-dark(#56607e,#9aa6c4);--line:light-dark(#d4dae8,#26345c);--band:#0b1f4b;--acc:#e0115f;--accd:#b80d4d;--soft:light-dark(#f4f6fb,#13224a);--sel:light-dark(#e3e9f8,#1c2e63)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Red Hat Text",system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
 body.en .zh,body:not(.en) .en{display:none}
-h1,h2,h3{font-family:"Red Hat Display","Red Hat Text",system-ui,sans-serif;margin:0;line-height:1.1}
-header{background:var(--band);color:#fff;padding:18px max(3vw,16px) 16px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
-header h1{font-size:clamp(24px,3vw,34px);text-wrap:balance}
-header p{margin:4px 0 0;color:#b9c4e4;font-size:14px}
-.hbtn{display:flex;gap:8px;flex-wrap:wrap}
-button,.btn{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
-button:hover{border-color:var(--mut)}
+h1,h2,h3{font-family:"Red Hat Display","Red Hat Text",system-ui,sans-serif;margin:0;line-height:1.15}
+button{font:inherit;font-size:14px;font-weight:600;min-height:38px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mut)}button:disabled{opacity:.45;cursor:default}
 button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.pri:hover{background:var(--accd)}
-header button{background:transparent;color:#fff;border-color:#3d528a}header button.pri{background:var(--acc);border-color:var(--acc)}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:38px;width:100%}
-input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--acc)}
-input[type=color]{padding:2px;width:38px;flex:none}
-.wrap{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;padding:16px max(2vw,12px) 40px;max-width:1800px;margin:0 auto}
-aside{display:flex;flex-direction:column;gap:14px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
-.card h2{font-size:17px;margin-bottom:10px}
-.lab{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-height:36px;width:100%}
+textarea{resize:vertical}
+input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--acc);flex:none}
+input[type=color]{padding:2px;width:44px;flex:none}
+.app{display:flex;flex-direction:column;min-height:100vh}
+.top{background:var(--band);color:#fff;display:flex;align-items:center;gap:4px;padding:6px 10px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;margin-right:10px;padding-right:6px}
+.brand b{font-family:"Red Hat Display",sans-serif;font-size:18px;display:block}
+.brand small{display:block;color:#b9c4e4;font-size:12px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tool{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:62px;min-height:50px;padding:4px 8px;background:transparent;color:#fff;border:1px solid transparent;font-size:12px;font-weight:500}
+.tool:hover{background:#ffffff18;border-color:#ffffff26}
+.tool svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tool.pri{background:var(--acc);border-color:var(--acc)}.tool.pri:hover{background:var(--accd)}
+.sep{width:1px;height:34px;background:#ffffff2e;margin:0 4px}.grow{flex:1}
+.body{display:grid;grid-template-columns:290px minmax(0,1fr);flex:1;min-height:0}
+.side{background:var(--panel);border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:14px}
+main{padding:10px 16px 24px}
+.status{display:flex;gap:6px 18px;flex-wrap:wrap;padding:4px 12px;font-size:12px;color:var(--mut);background:var(--panel);border-top:1px solid var(--line)}
+.status .ok{color:#1b8a5a}.status .bad{color:var(--acc)}
+@media(min-width:901px){.app{height:100vh}.body{overflow:hidden}.side,main{overflow:auto}}
+@media(max-width:900px){.body{grid-template-columns:minmax(0,1fr)}.side{border-right:0;border-top:1px solid var(--line);order:1}.brand{width:100%}}
+.sh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.sh h2{font-size:16px}
+.ib{min-height:30px;min-width:30px;padding:2px 8px;font-size:12px;font-weight:600}
+.sl{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:8px;max-height:300px;overflow:auto}
+.sl li{display:flex;align-items:center;gap:8px;padding:5px 8px;border-bottom:1px solid var(--line);cursor:pointer;min-height:40px}
+.sl li:last-child{border-bottom:0}
+.sl li[aria-selected=true]{background:var(--sel)}
+.sl .dot{width:12px;height:12px;border-radius:3px;flex:none}
+.sl .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
+.sl .ct{font-size:12px;color:var(--mut)}
+.sl .none{padding:14px;color:var(--mut);font-size:13px;cursor:default}
+.prop{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
+.lab{display:block;font-size:12px;color:var(--mut);margin:7px 0 2px}
 .g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}
-.btns{display:flex;flex-wrap:wrap;gap:8px}
-.snd{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:var(--soft)}
-.snd .top{display:flex;gap:8px;align-items:center}
-.snd .top input[type=text]{font-weight:600}
-.snd .meta{font-size:12px;color:var(--mut);margin:4px 0 2px}
-.snd .g2 input{min-height:34px;font-size:14px}
-.snd .del{min-height:34px;padding:4px 10px;flex:none}
-.note{font-size:13px;color:var(--mut);margin:8px 0 0}
-.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid var(--band);margin-bottom:12px}
-.tabs button{border-radius:8px 8px 0 0;border-bottom:0;min-height:44px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px}
+.row{display:flex;gap:8px;align-items:center}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+.note{font-size:12.5px;color:var(--mut);margin:8px 0 0}
+details.sec>summary{cursor:pointer;font-family:"Red Hat Display",sans-serif;font-weight:700;font-size:16px;min-height:30px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid var(--band);margin-bottom:10px}
+.tabs button{border-radius:8px 8px 0 0;border-bottom:0;min-height:42px}
 .tabs button[aria-selected=true]{background:var(--band);color:#fff;border-color:var(--band)}
-.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;margin-bottom:10px}
-.bar .f{display:flex;flex-direction:column;width:110px}.bar .f.w{width:220px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;margin-bottom:8px}
+.bar .f{display:flex;flex-direction:column;width:104px}.bar .f.w{width:220px}
 .bar .f span{font-size:12px;color:var(--mut);margin-bottom:2px}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 8px;font-size:13px;background:var(--panel);cursor:pointer;min-height:34px;user-select:none}
-.chip input{width:16px;height:16px}
-.chip:has(input:checked){border-color:var(--band);background:light-dark(#e3e9f8,#1c2e63)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 11px 3px 8px;font-size:13px;background:var(--panel);cursor:pointer;min-height:32px;user-select:none}
+.chip input{width:15px;height:15px}
+.chip:has(input:checked){border-color:var(--band);background:var(--sel)}
 .paper{background:#fff;border-radius:6px;box-shadow:0 1px 0 #0001,0 8px 24px -12px #0b1f4b55;overflow-x:auto;min-height:340px}
 .paper svg{display:block}
-.empty{padding:60px 20px;text-align:center;color:#56607e}
-details{margin:6px 0 10px}summary{cursor:pointer;font-weight:600;font-size:14px;min-height:32px}
-.axt td{padding:2px 4px}.axt input{width:90px;min-height:32px;font-size:14px}
+details.ax{margin:4px 0 8px}details.ax summary{cursor:pointer;font-weight:600;font-size:14px;min-height:30px}
+.axt td{padding:2px 4px}.axt input{width:90px;min-height:30px;font-size:14px}
+.welcome{display:grid;gap:14px;padding:clamp(16px,4vw,40px);background:var(--panel);border-radius:12px;border:1px solid var(--line)}
+.dz{border:2px dashed var(--mut);border-radius:12px;padding:clamp(28px,6vw,64px) 20px;text-align:center;cursor:pointer;background:var(--soft)}
+.dz:hover{border-color:var(--acc)}
+.dz svg{width:54px;height:54px;fill:none;stroke:var(--acc);stroke-width:1.6}
+.dz h2{font-size:clamp(20px,2.4vw,28px);margin:10px 0 6px}
+.dz p{margin:0;color:var(--mut)}
 .scroll{overflow-x:auto}
 table.res{border-collapse:collapse;font-size:13px;white-space:nowrap;background:var(--panel)}
 table.res th,table.res td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right}
 table.res th{position:sticky;top:0;background:var(--soft);font-weight:600}
 .tabwrap{max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
-.help{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 22px;max-width:900px}
-.help h3{font-size:18px;margin:18px 0 6px}.help code{font-size:13px}
-.help li{margin:3px 0}
-#modal{position:fixed;inset:0;background:#070f26aa;display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.help{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 22px;max-width:920px}
+.help h3{font-size:18px;margin:16px 0 6px}.help li{margin:3px 0}.help code{font-size:13px}
+.rep{display:grid;grid-template-columns:minmax(300px,370px) minmax(0,1fr);gap:16px;align-items:start}
+.rcol{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.card h2{font-size:16px;margin-bottom:8px}
+.items{list-style:none;margin:0 0 8px;padding:0}
+.items li{display:flex;align-items:center;gap:6px;padding:6px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;background:var(--soft);cursor:pointer}
+.items li[aria-selected=true]{border-color:var(--band);box-shadow:inset 4px 0 0 var(--acc)}
+.items .it{flex:1;min-width:0}.items .it b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.items .it small{color:var(--mut);font-size:12px}
+.items .ty{font-size:11px;font-weight:700;color:#fff;background:var(--band);border-radius:4px;padding:2px 5px;flex:none}
+.items .ib{min-height:28px;min-width:28px;padding:0 6px}
+.pv{position:sticky;top:0}
+.pgwrap{background:#8d97ad;padding:14px;border-radius:8px}
+.pgwrap svg{display:block;width:100%;height:auto;background:#fff;box-shadow:0 4px 18px #0006}
+.pgnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.pgnav .n{font-weight:600;min-width:90px;text-align:center}
+.logo{display:flex;align-items:center;gap:8px;margin-top:6px}.logo img{max-height:40px;max-width:120px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:2px}
+@media(max-width:1150px){.rep{grid-template-columns:minmax(0,1fr)}.pv{position:static;order:-1}}
+#modal{position:fixed;inset:0;background:#070f26aa;display:none;align-items:center;justify-content:center;padding:14px;z-index:10}
 #modal.on{display:flex}
-#modal .box{background:var(--panel);border-radius:12px;padding:18px;width:min(760px,100%);max-height:92vh;overflow:auto}
+#modal .box{background:var(--panel);border-radius:12px;padding:18px;width:min(900px,100%);max-height:92vh;overflow:auto}
 #modal h3{font-size:20px;margin-bottom:6px}
-.mg{display:grid;grid-template-columns:110px minmax(0,1fr) 120px;gap:8px;align-items:center;margin:10px 0}
-.mg b{font-size:14px}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--band);color:#fff;padding:10px 16px;border-radius:8px;display:none;gap:12px;align-items:center;z-index:20;max-width:92vw}
+.brow{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:var(--soft)}
+.brow .row input[type=text]{font-weight:600;max-width:260px}
+.bsum{font-size:12.5px;color:var(--mut);margin:4px 0}
+.badge{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;flex:none}
+.badge.ok{background:#d9f2e6;color:#11603d}.badge.warn{background:#ffe3ec;color:#a10a43}
+.mg{display:grid;grid-template-columns:90px minmax(0,1fr) 110px;gap:6px;align-items:center;margin:8px 0}
+.mg b{font-size:13px}
+.prog{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:10px}.prog i{display:block;height:100%;background:var(--acc);width:0}
+#toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:var(--band);color:#fff;padding:10px 16px;border-radius:8px;display:none;gap:10px;align-items:center;z-index:20;max-width:92vw;box-shadow:0 6px 20px #0005}
 #toast button{min-height:30px;padding:2px 10px;background:transparent;color:#fff;border-color:#fff8}
-.drop{outline:3px dashed var(--acc);outline-offset:-8px}
-.zl{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:8px}.zl i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}main{order:-1}}
-@media(max-width:600px){.mg{grid-template-columns:80px minmax(0,1fr) 92px}.bar .f.w{width:100%}}
-@media(prefers-reduced-motion:no-preference){.paper{transition:box-shadow .2s}}
+body.drop .app{outline:4px dashed var(--acc);outline-offset:-10px}
+@media(max-width:600px){.mg{grid-template-columns:70px minmax(0,1fr) 90px}.bar .f.w{width:100%}.tool{min-width:52px;padding:4px 5px}}
+@media(prefers-reduced-motion:no-preference){.prog i{transition:width .2s}}
 </style>
 </head>
 <body>
-<header>
-  <div>
-    <h1><span class="zh">CPT 分析及疊加繪圖工具</span><span class="en">CPT interpretation &amp; overlay plots</span></h1>
-    <p><span class="zh">導入靜力觸探數據 → Robertson SBTn 分析 → 多孔疊加剖面圖匯出</span><span class="en">Import cone penetration data → Robertson SBTn analysis → export overlaid profiles</span></p>
+<div class="app">
+<header class="top">
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="7" fill="#e0115f"/><path d="M10 6v16l3 6 3-6V6z" fill="#fff"/><path d="M21 6c4 5-2 8 2 12s-2 7 1 10" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <div><b>CPT Workbench</b><small id="projLbl"></small></div>
   </div>
-  <div class="hbtn">
-    <button class="pri" id="bImport"><span class="zh">導入數據</span><span class="en">Import data</span></button>
-    <button id="bLang">English</button>
-  </div>
+  <button class="tool" data-act="new" title="New project"><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6"/></svg><span class="zh">新增</span><span class="en">New</span></button>
+  <button class="tool" data-act="open" title="Ctrl+O"><svg viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></svg><span class="zh">開啟</span><span class="en">Open</span></button>
+  <button class="tool" data-act="save" title="Ctrl+S"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7"/></svg><span class="zh">儲存</span><span class="en">Save</span></button>
+  <span class="sep"></span>
+  <button class="tool" data-act="import" title="Ctrl+I"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v4h16v-4"/></svg><span class="zh">導入數據</span><span class="en">Import</span></button>
+  <button class="tool" data-act="addrep"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM12 8v8M8 12h8"/></svg><span class="zh">加入報告</span><span class="en">Add to report</span></button>
+  <button class="tool pri" data-act="report" title="Ctrl+E"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 13h6M9 17h6M9 9h3"/></svg><span class="zh">匯出報告</span><span class="en">Export report</span></button>
+  <span class="grow"></span>
+  <button class="tool" data-act="install" id="bInstall" hidden><svg viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></svg><span id="instLbl"></span></button>
+  <button class="tool" data-act="lang"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3.5 3.5 14.5 0 18M12 3c-3.5 3.5-3.5 14.5 0 18"/></svg><span id="langLbl">English</span></button>
 </header>
-<input type="file" id="file" multiple accept=".csv,.txt,.tsv,.dat,.cpt,.ags,.xlsx,.xls" hidden>
+<input type="file" id="file" multiple accept=".csv,.txt,.tsv,.dat,.cpt,.ags,.xlsx,.xls,.json" hidden>
+<input type="file" id="logoF" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
 
-<div class="wrap">
-<aside>
-  <section class="card">
-    <h2><span class="zh">探孔 Soundings</span><span class="en">Soundings</span></h2>
-    <div id="slist"></div>
-    <div class="btns">
-      <button id="bImport2"><span class="zh">導入檔案</span><span class="en">Import files</span></button>
-      <button id="bPaste"><span class="zh">貼上數據</span><span class="en">Paste data</span></button>
-      <button id="bDemo"><span class="zh">載入示範</span><span class="en">Load demo</span></button>
-      <button id="bTpl"><span class="zh">CSV 範本</span><span class="en">CSV template</span></button>
-    </div>
-    <p class="note"><span class="zh">支援 CSV / TXT / TSV、AGS4（SCPT 組）及 Excel。可直接拖放檔案到頁面。水位 GWL 及淨面積比 a 可逐孔設定。</span><span class="en">Supports CSV / TXT / TSV, AGS4 (SCPT group) and Excel. Drag files onto the page. GWL and net area ratio a are set per sounding.</span></p>
+<div class="body">
+<aside class="side">
+  <section>
+    <div class="sh"><h2><span class="zh">探孔</span><span class="en">Soundings</span></h2>
+      <span class="btns"><button class="ib" data-act="allon"><span class="zh">全選</span><span class="en">All</span></button><button class="ib" data-act="alloff"><span class="zh">全不選</span><span class="en">None</span></button></span></div>
+    <ul class="sl" id="slist"></ul>
+    <div id="sprop"></div>
   </section>
-  <section class="card">
-    <h2><span class="zh">計算參數</span><span class="en">Analysis parameters</span></h2>
+  <details class="sec" open><summary><span class="zh">計算參數</span><span class="en">Analysis parameters</span></summary>
     <label class="lab" for="pGm"><span class="zh">土壤單位重 γ</span><span class="en">Soil unit weight γ</span></label>
     <select id="pGm"><option value="auto" data-t="gAuto"></option><option value="const" data-t="gConst"></option></select>
     <div class="g2">
       <div><label class="lab" for="pGc">γ (kN/m³)</label><input id="pGc" type="number" step="0.1"></div>
       <div><label class="lab" for="pNkt">Nkt (Su)</label><input id="pNkt" type="number" step="0.5"></div>
       <div><label class="lab" for="pKo">k<sub>OCR</sub></label><input id="pKo" type="number" step="0.01"></div>
-      <div><label class="lab" for="pPts"><span class="zh">圖點上限/孔</span><span class="en">Max points / CPT</span></label><input id="pPts" type="number" step="500"></div>
+      <div><label class="lab" for="pPts"><span class="zh">圖點上限/孔</span><span class="en">Max points/CPT</span></label><input id="pPts" type="number" step="500"></div>
+      <div><label class="lab" for="pGwl"><span class="zh">預設水位 (m)</span><span class="en">Default GWL (m)</span></label><input id="pGwl" type="number" step="0.1"></div>
+      <div><label class="lab" for="pA"><span class="zh">預設 a</span><span class="en">Default a</span></label><input id="pA" type="number" step="0.01"></div>
     </div>
-    <p class="note"><span class="zh">新導入探孔預設：</span><span class="en">Defaults for new soundings:</span></p>
-    <div class="g2">
-      <div><label class="lab" for="pGwl">GWL (m)</label><input id="pGwl" type="number" step="0.1"></div>
-      <div><label class="lab" for="pA">a</label><input id="pA" type="number" step="0.01"></div>
-    </div>
-  </section>
+    <label class="chip" style="margin-top:10px"><input type="checkbox" id="pAuto"><span class="zh">偵測無誤時直接導入</span><span class="en">Import directly when detection is clear</span></label>
+  </details>
+  <p class="note"><span class="zh">支援 CSV / TXT / TSV、AGS4（SCPT 組）、Excel 及專案檔 (.json)。可一次選擇或拖放多個檔案。</span><span class="en">Reads CSV / TXT / TSV, AGS4 (SCPT group), Excel and project files (.json). Select or drop several files at once.</span></p>
 </aside>
 
 <main>
   <div class="tabs" role="tablist">
-    <button role="tab" data-tab="prof" aria-selected="true"><span class="zh">疊加剖面圖</span><span class="en">Overlay profiles</span></button>
+    <button role="tab" data-tab="prof" aria-selected="true"><span class="zh">剖面圖</span><span class="en">Profiles</span></button>
     <button role="tab" data-tab="sbt" aria-selected="false"><span class="zh">SBTn 分類圖</span><span class="en">SBTn chart</span></button>
-    <button role="tab" data-tab="tab" aria-selected="false"><span class="zh">計算結果</span><span class="en">Results table</span></button>
-    <button role="tab" data-tab="help" aria-selected="false"><span class="zh">方法說明</span><span class="en">Method</span></button>
+    <button role="tab" data-tab="tab" aria-selected="false"><span class="zh">計算結果</span><span class="en">Results</span></button>
+    <button role="tab" data-tab="rep" aria-selected="false"><span class="zh">報告及匯出</span><span class="en">Report &amp; export</span></button>
+    <button role="tab" data-tab="help" aria-selected="false"><span class="zh">說明</span><span class="en">Help</span></button>
   </div>
 
   <section id="v-prof">
-    <div class="chips" id="chips"></div>
-    <div class="bar">
-      <label class="f w"><span data-t="ptitle"></span><input id="pTitle" type="text"></label>
-      <label class="f"><span data-t="zmin"></span><input id="pZ0" type="number" step="0.5" placeholder="0"></label>
-      <label class="f"><span data-t="zmax"></span><input id="pZ1" type="number" step="0.5" placeholder="auto"></label>
-      <label class="f"><span data-t="hgt"></span><input id="pH" type="number" step="20"></label>
-      <label class="chip"><input type="checkbox" id="pLog"><span data-t="qlog"></span></label>
-      <div class="btns">
-        <button class="pri" data-exp="prof-svg">SVG</button>
-        <button class="pri" data-exp="prof-png">PNG</button>
+    <div id="profCtl">
+      <div class="chips" id="chips"></div>
+      <div class="bar">
+        <label class="f w"><span data-t="ptitle"></span><input id="pTitle" type="text"></label>
+        <label class="f"><span data-t="zmin"></span><input id="pZ0" type="number" step="0.5" placeholder="0"></label>
+        <label class="f"><span data-t="zmax"></span><input id="pZ1" type="number" step="0.5" placeholder="auto"></label>
+        <label class="f"><span data-t="hgt"></span><input id="pH" type="number" step="20"></label>
+        <label class="chip"><input type="checkbox" id="pLog"><span data-t="qlog"></span></label>
+        <div class="btns"><button class="pri" data-act="addrep" data-t="addRep"></button><button data-exp="prof-svg">SVG</button><button data-exp="prof-png">PNG</button></div>
       </div>
+      <details class="ax"><summary data-t="axes"></summary><table class="axt" id="axt"></table></details>
     </div>
-    <details><summary data-t="axes"></summary><table class="axt" id="axt"></table></details>
     <div class="paper" id="prof"></div>
     <p class="note" id="demoNote"><span class="zh">示範數據為合成數據，並非真實勘探記錄。</span><span class="en">Demo soundings are synthetic, not real site records.</span></p>
   </section>
 
   <section id="v-sbt" hidden>
-    <div class="bar">
+    <div class="bar" id="sbtCtl">
       <label class="f w"><span data-t="ptitle"></span><input id="pTitle2" type="text"></label>
-      <div class="btns">
-        <button class="pri" data-exp="sbt-svg">SVG</button>
-        <button class="pri" data-exp="sbt-png">PNG</button>
-      </div>
+      <div class="btns"><button class="pri" data-act="addrep" data-t="addRep"></button><button data-exp="sbt-svg">SVG</button><button data-exp="sbt-png">PNG</button></div>
     </div>
     <div class="paper" id="sbtFig"></div>
-    <p class="note"><span class="zh">只顯示所選深度範圍內的點。分區界線依 Robertson (1990/2009) SBTn 圖；8、9 區界線為近似。</span><span class="en">Only points inside the chosen depth range are shown. Zone boundaries follow the Robertson (1990/2009) SBTn chart; zones 8–9 are approximate.</span></p>
+    <p class="note"><span class="zh">只顯示所選深度範圍內的點。分區界線依 Robertson (1990/2009) SBTn 圖；8、9 區界線為近似。</span><span class="en">Only points inside the chosen depth range are shown. Boundaries follow the Robertson (1990/2009) SBTn chart; zones 8–9 are approximate.</span></p>
   </section>
 
   <section id="v-tab" hidden>
-    <div class="bar">
+    <div class="bar" id="tabCtl">
       <label class="f w"><span data-t="snd"></span><select id="tS"></select></label>
-      <div class="btns">
-        <button class="pri" data-exp="csv-one"><span data-t="csvOne"></span></button>
-        <button data-exp="csv-all"><span data-t="csvAll"></span></button>
-        <button data-exp="csv-copy"><span data-t="copy"></span></button>
+      <div class="btns"><button class="pri" data-exp="csv-one" data-t="csvOne"></button><button data-exp="csv-all" data-t="csvAll"></button><button data-exp="csv-copy" data-t="copy"></button></div>
+    </div>
+    <div id="tabWel"></div>
+    <div id="tabBody"><div class="tabwrap"><table class="res" id="rtab"></table></div><p class="note" id="tabNote"></p></div>
+  </section>
+
+  <section id="v-rep" hidden>
+    <div class="rep">
+      <div class="rcol">
+        <div class="card">
+          <h2><span class="zh">報告頁（勾選 = 匯出）</span><span class="en">Report sheets (ticked = exported)</span></h2>
+          <ul class="items" id="items"></ul>
+          <p class="lab" data-t="quick"></p>
+          <div class="btns">
+            <button class="ib" data-qa="prof-all" data-t="qaProfAll"></button>
+            <button class="ib" data-qa="prof-each" data-t="qaProfEach"></button>
+            <button class="ib" data-qa="sbt-all" data-t="qaSbtAll"></button>
+            <button class="ib" data-qa="sbt-each" data-t="qaSbtEach"></button>
+            <button class="ib" data-qa="sum" data-t="qaSum"></button>
+          </div>
+        </div>
+        <div class="card" id="ied"></div>
+        <div class="card">
+          <h2><span class="zh">頁面設定</span><span class="en">Page setup</span></h2>
+          <div class="g3">
+            <label><span class="lab" data-t="paper"></span><select data-pg="size"><option>A4</option><option>A3</option></select></label>
+            <label><span class="lab" data-t="orient"></span><select data-pg="orient"><option value="L" data-t="land"></option><option value="P" data-t="port"></option></select></label>
+            <label><span class="lab" data-t="dpi"></span><select data-pg="dpi"><option value="150">150 dpi</option><option value="200">200 dpi</option><option value="300">300 dpi</option></select></label>
+          </div>
+        </div>
+        <div class="card" id="tbForm">
+          <h2><span class="zh">圖框資料（Title block）</span><span class="en">Title block</span></h2>
+          <label><span class="lab" data-t="tCompany"></span><input type="text" data-tb="company"></label>
+          <label><span class="lab" data-t="tSub"></span><textarea rows="2" data-tb="sub"></textarea></label>
+          <div class="logo"><button class="ib" data-act="logo" data-t="tLogo"></button><img id="logoImg" alt="" hidden><button class="ib" data-act="logoDel" id="logoDel" hidden data-t="remove"></button></div>
+          <label><span class="lab" data-t="tProject"></span><input type="text" data-tb="project"></label>
+          <label><span class="lab" data-t="tClient"></span><input type="text" data-tb="client"></label>
+          <div class="g2">
+            <label><span class="lab" data-t="tJob"></span><input type="text" data-tb="job"></label>
+            <label><span class="lab" data-t="tRev"></span><input type="text" data-tb="rev"></label>
+            <label><span class="lab" data-t="tFigPre"></span><input type="text" data-tb="figPre"></label>
+            <label><span class="lab" data-t="tFigStart"></span><input type="number" data-tb="figStart" min="0"></label>
+            <label><span class="lab" data-t="tDrawn"></span><input type="text" data-tb="drawn"></label>
+            <label><span class="lab" data-t="tChecked"></span><input type="text" data-tb="checked"></label>
+            <label><span class="lab" data-t="tApproved"></span><input type="text" data-tb="approved"></label>
+            <label><span class="lab" data-t="tDate"></span><input type="date" data-tb="date"></label>
+            <label><span class="lab" data-t="tScale"></span><input type="text" data-tb="scale"></label>
+          </div>
+          <label><span class="lab" data-t="tNotes"></span><textarea rows="2" data-tb="notes"></textarea></label>
+          <p class="note" data-t="tbKeep"></p>
+        </div>
+      </div>
+      <div class="pv">
+        <div class="pgnav">
+          <button class="ib" data-act="pgPrev" aria-label="previous">‹</button><span class="n" id="pgN"></span><button class="ib" data-act="pgNext" aria-label="next">›</button>
+          <span class="grow"></span>
+          <button class="pri" data-act="pdf" data-t="expPdf"></button><button data-act="pgPng" data-t="expPng"></button><button data-act="pgSvg" data-t="expSvg"></button>
+        </div>
+        <div class="pgwrap" id="pg"></div>
       </div>
     </div>
-    <div class="tabwrap"><table class="res" id="rtab"></table></div>
-    <p class="note" id="tabNote"></p>
   </section>
 
   <section id="v-help" hidden>
     <div class="help">
       <div class="zh">
+        <h3>基本流程</h3>
+        <ol>
+          <li><b>導入數據</b>：一次選擇或拖放多個檔案。欄位及單位偵測無誤時會直接導入；否則會出現批次導入視窗，可逐個檔案修改欄位、單位、水位及 a 值。</li>
+          <li><b>檢視</b>：剖面圖頁可揀圖軌、深度範圍及軸範圍；左邊勾選的探孔會疊加顯示。</li>
+          <li><b>加入報告</b>：把目前的剖面圖或 SBTn 圖加入報告，或在「報告及匯出」頁用快速加入按鈕（每孔一頁、疊加圖、摘要表）。</li>
+          <li><b>匯出報告</b>：揀紙張大小、方向及解像度，填寫圖框資料（公司名稱、標誌、工程項目、圖號、繪圖/校對/批核等），匯出多頁 PDF，或單頁 PNG / SVG。</li>
+          <li><b>儲存專案</b>：存成 .json 專案檔，之後用「開啟」繼續。程式亦會在瀏覽器內自動儲存。</li>
+        </ol>
+        <p>快捷鍵：Ctrl/⌘+O 開啟、Ctrl/⌘+S 儲存、Ctrl/⌘+I 導入、Ctrl/⌘+E 匯出 PDF。</p>
         <h3>數據格式</h3>
         <ul>
-          <li>文字檔：每行一個讀數，欄位可用逗號、分號、Tab 或空格分隔；可有標題列及單位列。導入時可選擇欄位及單位（深度 m/cm/ft；qc、fs MPa/kPa/tsf/kg/cm²/bar/psi；u2 kPa/MPa/m 水頭/psi）。</li>
-          <li>AGS4：讀取 <code>SCPT</code> 組（SCPT_DPTH、SCPT_RES、SCPT_FRES、SCPT_PWP2），按 LOCA_ID 分成不同探孔；如 <code>SCPG_CAR</code> 有值則作為淨面積比 a。</li>
-          <li>Excel：每個有數據的工作表當作一個檔案。</li>
+          <li>文字檔：每行一個讀數，逗號、分號、Tab 或空格分隔；可有標題列及單位列。深度 m/cm/ft；qc、fs MPa/kPa/tsf/kg/cm²/bar/psi；u2 kPa/MPa/m 水頭/psi。</li>
+          <li>AGS4：讀取 <code>SCPT</code> 組（SCPT_DPTH、SCPT_RES、SCPT_FRES、SCPT_PWP2），按 LOCA_ID 分孔；<code>SCPG_CAR</code> 作為 a。</li>
+          <li>Excel：每個有數據的工作表當作一個探孔（需要網絡載入讀取器）。</li>
         </ul>
         <h3>計算（Robertson 2009；Robertson &amp; Cabal 2015）</h3>
         <ul>
@@ -198,20 +302,29 @@ table.res th{position:sticky;top:0;background:var(--soft);font-weight:600}
           <li>Qtn = [(qt − σv0)/pa](pa/σ'v0)<sup>n</sup>，n = 0.381 Ic + 0.05 σ'v0/pa − 0.15 ≤ 1（迭代）</li>
           <li>Ic = √[(3.47 − log Qtn)² + (log Fr + 1.22)²]；SBTn 2–7 區按 Ic 界線 1.31 / 2.05 / 2.6 / 2.95 / 3.6</li>
           <li>Su = (qt − σv0)/Nkt；OCR = k<sub>OCR</sub> Qt1（Ic &gt; 2.6）</li>
-          <li>φ' = 17.6 + 11 log Qtn（Kulhawy &amp; Mayne 1990）；Dr = 100 √(Qtn/350)（Ic &lt; 2.6）</li>
+          <li>φ' = 17.6 + 11 log Qtn（Kulhawy &amp; Mayne 1990）；Dr = 100 √(Qtn/350)（Ic ≤ 2.6）</li>
           <li>N60 = (qt/pa) / 10<sup>(1.1268 − 0.2817 Ic)</sup>（Robertson 2012）</li>
           <li>Vs = [αvs (qt − σv0)/pa]<sup>0.5</sup>，αvs = 10<sup>(0.55 Ic + 1.68)</sup></li>
           <li>M = αM (qt − σv0)：Ic &gt; 2.2 時 αM = Qtn（上限 14），否則 αM = 0.0188 × 10<sup>(0.55 Ic + 1.68)</sup></li>
         </ul>
         <h3>注意</h3>
-        <p>本工具只作初步判讀及繪圖之用。經驗關係式須按本地經驗校核，設計參數應由合資格岩土工程師判斷。</p>
+        <p>本程式只作初步判讀及繪圖之用。經驗關係式須按本地經驗校核，設計參數應由合資格岩土工程師判斷。</p>
       </div>
       <div class="en">
+        <h3>Workflow</h3>
+        <ol>
+          <li><b>Import</b>: select or drop several files at once. When columns and units are detected clearly they are imported straight away; otherwise a batch import window lets you fix columns, units, GWL and a for each file.</li>
+          <li><b>Review</b>: on Profiles pick tracks, depth range and axis ranges; soundings ticked on the left are overlaid.</li>
+          <li><b>Add to report</b>: add the current profile or SBTn chart to the report, or use the quick-add buttons on Report &amp; export (one sheet per CPT, overlays, summary table).</li>
+          <li><b>Export report</b>: choose paper size, orientation and resolution, fill in the title block (company, logo, project, figure number, drawn/checked/approved…) and export a multi-page PDF, or one sheet as PNG / SVG.</li>
+          <li><b>Save project</b>: saves a .json project file to reopen later. The program also autosaves in this browser.</li>
+        </ol>
+        <p>Shortcuts: Ctrl/⌘+O open, Ctrl/⌘+S save, Ctrl/⌘+I import, Ctrl/⌘+E export PDF.</p>
         <h3>Data formats</h3>
         <ul>
-          <li>Text files: one reading per line, separated by comma, semicolon, tab or spaces; header and unit rows allowed. Pick columns and units on import (depth m/cm/ft; qc, fs MPa/kPa/tsf/kg/cm²/bar/psi; u2 kPa/MPa/m head/psi).</li>
-          <li>AGS4: reads the <code>SCPT</code> group (SCPT_DPTH, SCPT_RES, SCPT_FRES, SCPT_PWP2), split by LOCA_ID; <code>SCPG_CAR</code> is used as net area ratio a when present.</li>
-          <li>Excel: each sheet with data is treated as one file.</li>
+          <li>Text: one reading per line, separated by comma, semicolon, tab or spaces; header and unit rows allowed. Depth m/cm/ft; qc, fs MPa/kPa/tsf/kg/cm²/bar/psi; u2 kPa/MPa/m head/psi.</li>
+          <li>AGS4: reads the <code>SCPT</code> group (SCPT_DPTH, SCPT_RES, SCPT_FRES, SCPT_PWP2) split by LOCA_ID; <code>SCPG_CAR</code> is used as a.</li>
+          <li>Excel: each sheet with data becomes one sounding (the reader loads from the internet).</li>
         </ul>
         <h3>Calculations (Robertson 2009; Robertson &amp; Cabal 2015)</h3>
         <ul>
@@ -222,7 +335,7 @@ table.res th{position:sticky;top:0;background:var(--soft);font-weight:600}
           <li>Qtn = [(qt − σv0)/pa](pa/σ'v0)<sup>n</sup>, n = 0.381 Ic + 0.05 σ'v0/pa − 0.15 ≤ 1 (iterated)</li>
           <li>Ic = √[(3.47 − log Qtn)² + (log Fr + 1.22)²]; SBTn zones 2–7 from Ic boundaries 1.31 / 2.05 / 2.6 / 2.95 / 3.6</li>
           <li>Su = (qt − σv0)/Nkt; OCR = k<sub>OCR</sub> Qt1 (Ic &gt; 2.6)</li>
-          <li>φ' = 17.6 + 11 log Qtn (Kulhawy &amp; Mayne 1990); Dr = 100 √(Qtn/350) (Ic &lt; 2.6)</li>
+          <li>φ' = 17.6 + 11 log Qtn (Kulhawy &amp; Mayne 1990); Dr = 100 √(Qtn/350) (Ic ≤ 2.6)</li>
           <li>N60 = (qt/pa) / 10<sup>(1.1268 − 0.2817 Ic)</sup> (Robertson 2012)</li>
           <li>Vs = [αvs (qt − σv0)/pa]<sup>0.5</sup>, αvs = 10<sup>(0.55 Ic + 1.68)</sup></li>
           <li>M = αM (qt − σv0): αM = Qtn (max 14) when Ic &gt; 2.2, else αM = 0.0188 × 10<sup>(0.55 Ic + 1.68)</sup></li>
@@ -234,6 +347,8 @@ table.res th{position:sticky;top:0;background:var(--soft);font-weight:600}
   </section>
 </main>
 </div>
+<footer class="status"><span id="stA"></span><span id="stB"></span><span class="grow"></span><span id="stC"></span></footer>
+</div>
 
 <div id="modal"><div class="box" id="mbox"></div></div>
 <div id="toast"><span id="tmsg"></span></div>
@@ -241,47 +356,67 @@ table.res th{position:sticky;top:0;background:var(--soft);font-weight:600}
 <script>
 {
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
-const PA=101.325,GW=9.81,L10=Math.log10;
+const PA=101.325,GW=9.81,L10=Math.log10,fin=Number.isFinite,K=96/25.4;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fin=Number.isFinite;
 const COLORS=['#e0115f','#1f5fbf','#1b9e77','#d95f02','#7570b3','#2f9e2f','#a6761d','#17becf','#c9a400','#444444','#e377c2','#8c564b'];
-const FONT='Red Hat Text, Arial, Helvetica, sans-serif';
+const FONT='Red Hat Text, Arial, Helvetica, Microsoft JhengHei, PingFang TC, Noto Sans TC, sans-serif';
+const PAGE={A4:[297,210],A3:[420,297]};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 
 const I18N={
  gAuto:['自動 (Robertson & Cabal 2010)','Auto (Robertson & Cabal 2010)'],gConst:['固定值','Constant'],
  ptitle:['圖表標題','Plot title'],zmin:['深度由 (m)','Depth from (m)'],zmax:['深度至 (m)','Depth to (m)'],hgt:['圖高 (px)','Height (px)'],
  qlog:['qt 對數軸','qt log axis'],axes:['軸範圍（留空 = 自動）','Axis ranges (blank = auto)'],snd:['探孔','Sounding'],
- csvOne:['匯出此孔 CSV','Export this CSV'],csvAll:['匯出全部 CSV','Export all CSV'],copy:['複製 CSV','Copy CSV'],
- depth:['深度 Depth (m)','Depth (m)'],none:['— 無 —','— none —'],empty:['未有數據。請導入檔案或載入示範數據。','No data yet. Import a file or load the demo.'],
- noTrack:['請最少選一個圖軌。','Pick at least one track.'],gwl:['水位','GWL'],pts:['點','pts'],del:['刪除','Delete'],
- imp:['導入設定','Import settings'],name:['名稱','Name'],col:['欄位','Column'],unit:['單位','Unit'],
- cz:['深度','Depth'],cqc:['錐尖 qc','Cone qc'],cfs:['側摩 fs','Sleeve fs'],cu2:['孔壓 u2','Pore u2'],
- prev:['預覽（已換算：m, MPa, kPa, kPa）','Preview (converted: m, MPa, kPa, kPa)'],applyAll:['同樣設定套用至其餘檔案','Apply the same settings to the remaining files'],
- skip:['略過','Skip'],doImp:['導入','Import'],cancel:['取消','Cancel'],pasteT:['貼上數據','Paste data'],pasteH:['由 Excel 或文字檔複製欄位（含標題列），貼在下面。','Copy columns (with a header row) from Excel or a text file and paste below.'],
+ csvOne:['匯出此孔 CSV','Export this CSV'],csvAll:['匯出全部 CSV','Export all CSV'],copy:['複製 CSV','Copy CSV'],addRep:['加入報告','Add to report'],
+ depth:['深度 Depth (m)','Depth (m)'],none:['— 無 —','— none —'],
+ noTrack:['請最少選一個圖軌。','Pick at least one track.'],noVis:['請在左邊勾選最少一個探孔。','Tick at least one sounding on the left.'],
+ pts:['點','pts'],del:['刪除探孔','Delete sounding'],name:['名稱','Name'],col:['欄位','Column'],unit:['單位','Unit'],color:['顏色','Colour'],
+ cz:['深度','Depth'],cqc:['錐尖 qc','Cone qc'],cfs:['側摩 fs','Sleeve fs'],cu2:['孔壓 u2','Pore u2'],src:['來源','Source'],
+ prev:['預覽（已換算：m, MPa, kPa, kPa）','Preview (converted: m, MPa, kPa, kPa)'],
+ bTitle:['導入 CPT 數據','Import CPT data'],bAll:['全部套用','Apply to all'],bMap:['欄位設定','Columns'],bOk:['已偵測','Detected'],bWarn:['請確認','Check'],
+ bAuto:['下次偵測無誤時直接導入（不顯示此視窗）','Next time, import directly when detection is clear'],
+ doImp:['導入 {n} 個','Import {n}'],cancel:['取消','Cancel'],pasteT:['貼上數據','Paste data'],pasteH:['由 Excel 或文字檔複製欄位（含標題列），貼在下面。','Copy columns (with a header row) from Excel or a text file and paste below.'],
  parse:['讀取','Read'],noData:['找不到數值數據。','No numeric data found.'],noSCPT:['AGS 檔內沒有 SCPT 組。','No SCPT group in the AGS file.'],
- xlsxFail:['無法載入 Excel 讀取器，請另存為 CSV。','Could not load the Excel reader; save as CSV instead.'],
- saved:['已匯出','Exported'],declined:['已取消匯出','Export cancelled'],saveFail:['匯出失敗','Export failed'],copied:['已複製到剪貼簿','Copied to clipboard'],
- undo:['復原','Undo'],deleted:['已刪除','Deleted'],imported:['已導入','Imported'],needFs:['需要 qc 及 fs 欄位。','qc and fs columns are required.'],
+ xlsxFail:['無法載入 Excel 讀取器（需要網絡），請另存為 CSV。','Could not load the Excel reader (needs internet); save as CSV instead.'],
+ saved:['已匯出','Exported'],declined:['已取消','Cancelled'],saveFail:['匯出失敗','Export failed'],copied:['已複製到剪貼簿','Copied to clipboard'],
+ undo:['復原','Undo'],deleted:['已刪除','Deleted'],imported:['已導入 {n} 個探孔','Imported {n} soundings'],review:['檢查/修改','Review'],needFs:['需要深度、qc 及 fs 欄位。','Depth, qc and fs columns are required.'],
  rowsShown:['顯示首 {n} 行，共 {m} 行；完整數據請匯出 CSV。','Showing the first {n} of {m} rows; export CSV for all.'],
  zones:['SBTn 分區 (Robertson 2009)','SBTn zones (Robertson 2009)'],sbtTitle:['SBTn 分類圖 Qtn – Fr','SBTn chart Qtn – Fr'],
- auto:['自動','auto'],min:['最小','Min'],max:['最大','Max'],demo:['示範','Demo']
+ auto:['自動','auto'],min:['最小','Min'],max:['最大','Max'],demo:['示範','Demo'],
+ wTitle:['拖放 CPT 檔案到此，或按此選擇檔案','Drop CPT files here, or click to choose'],wSub:['可一次選擇多個檔案 · CSV / TXT / AGS4 / Excel / 專案檔','Several files at once · CSV / TXT / AGS4 / Excel / project file'],
+ wOpen:['開啟專案','Open project'],wPaste:['貼上數據','Paste data'],wDemo:['載入示範','Load demo'],wTpl:['CSV 範本','CSV template'],
+ quick:['快速加入：','Quick add:'],qaProfAll:['＋ 疊加剖面圖','＋ Overlay profiles'],qaProfEach:['＋ 每孔剖面圖','＋ Profile per CPT'],qaSbtAll:['＋ 疊加 SBTn 圖','＋ Overlay SBTn'],qaSbtEach:['＋ 每孔 SBTn 圖','＋ SBTn per CPT'],qaSum:['＋ 摘要表','＋ Summary table'],
+ paper:['紙張','Paper'],orient:['方向','Orientation'],land:['橫向','Landscape'],port:['直向','Portrait'],dpi:['解像度','Resolution'],
+ tCompany:['公司名稱','Company name'],tSub:['公司地址 / 電話（可多行）','Address / phone (multi-line)'],tLogo:['上載公司標誌','Upload logo'],remove:['移除','Remove'],
+ tProject:['工程項目','Project'],tClient:['客戶','Client'],tJob:['工程編號','Job no.'],tRev:['修訂','Revision'],tFigPre:['圖號前綴','Figure no. prefix'],tFigStart:['起始圖號','First figure no.'],
+ tDrawn:['繪圖','Drawn by'],tChecked:['校對','Checked by'],tApproved:['批核','Approved by'],tDate:['日期','Date'],tScale:['比例','Scale'],tNotes:['備註（印在每頁）','Notes (printed on every sheet)'],
+ tbKeep:['公司資料及標誌會保留到新專案。','Company details and logo carry over to new projects.'],
+ expPdf:['匯出 PDF（全部頁）','Export PDF (all sheets)'],expPng:['此頁 PNG','This sheet PNG'],expSvg:['此頁 SVG','This sheet SVG'],
+ page:['第 {i} / {n} 頁','Sheet {i} of {n}'],noPages:['未有報告頁。請用上面按鈕加入，或勾選要匯出的頁。','No sheets yet. Add some with the buttons, or tick sheets to export.'],
+ ied:['此頁設定','Sheet settings'],iTitle:['圖則名稱（留空 = 自動）','Sheet title (blank = automatic)'],iType:['類型','Type'],iSnd:['包括探孔','Soundings'],iTracks:['圖軌','Tracks'],
+ typProf:['剖面圖','Profiles'],typSbt:['SBTn 圖','SBTn chart'],typSum:['摘要表','Summary'],noItem:['揀選左邊一頁以修改。','Pick a sheet to edit it.'],
+ added:['已加入報告（共 {n} 頁）','Added to report ({n} sheets)'],view:['查看','View'],
+ pdfGen:['正在產生 PDF…','Building PDF…'],pdfPage:['第 {i} / {n} 頁','Sheet {i} of {n}'],
+ newDone:['已開新專案','New project started'],opened:['已開啟專案','Project opened'],badProj:['不是有效的專案檔。','Not a valid project file.'],
+ stSnd:['{n} 個探孔 · {m} 個讀數','{n} soundings · {m} readings'],stPar:['γ {g} · Nkt {k} · 報告 {p} 頁','γ {g} · Nkt {k} · report {p} sheets'],
+ stSaved:['已自動儲存 {t}','Autosaved {t}'],stFail:['自動儲存失敗（數據太大）— 請按「儲存」','Autosave failed (too much data) — use Save'],
+ inst:['安裝為程式','Install app'],instOpen:['開啟程式','Open app'],
+ sNo:['編號','No.'],sSnd:['探孔','Sounding'],sRange:['深度範圍 (m)','Depth range (m)'],sN:['讀數','Readings'],sQt:['最大 qt (MPa)','Max qt (MPa)'],sZone:['主要 SBTn','Dominant SBTn'],sNote:['SBTn 依 Robertson (2009)。','SBTn after Robertson (2009).'],
+ noData2:['此頁沒有探孔數據','No sounding data on this sheet'],
+ lProject:['工程項目','PROJECT'],lClient:['客戶','CLIENT'],lTitle:['圖則名稱','TITLE'],lScale:['比例','SCALE'],lDrawn:['繪圖','DRAWN'],lChecked:['校對','CHECKED'],lApproved:['批核','APPROVED'],
+ lDate:['日期','DATE'],lJob:['工程編號','JOB NO.'],lFig:['圖號','FIG. NO.'],lRev:['修訂','REV.'],lSheet:['頁數','SHEET'],lNotes:['註','NOTES'],lCompany:['公司名稱','COMPANY']
 };
 let lang='zh';
-const t=(k,o)=>{let s=(I18N[k]||[k,k])[lang==='zh'?0:1];if(o)for(const q in o)s=s.replace('{'+q+'}',o[q]);return s};
+const t=(k,o)=>{let s=(I18N[k]||[k,k])[lang==='zh'?0:1];if(o)for(const q in o)s=s.split('{'+q+'}').join(o[q]);return s};
+const tl=k=>{const e=I18N[k];return lang==='zh'?e[0]+' '+e[1]:e[1]};
 
 const ZONES=[{c:'#ffffff',zh:'無效',en:'n/a'},
- {c:'#c8463d',zh:'敏感細粒土',en:'Sensitive fine grained'},
- {c:'#7a5230',zh:'有機土 – 黏土',en:'Organic soil – clay'},
- {c:'#4a6fa5',zh:'黏土 – 粉質黏土',en:'Clay – silty clay'},
- {c:'#5fa3a8',zh:'粉土混合物',en:'Silt mixtures'},
- {c:'#9cc27a',zh:'砂混合物',en:'Sand mixtures'},
- {c:'#e8c95a',zh:'砂 – 粉砂',en:'Sand – silty sand'},
- {c:'#ef9a3c',zh:'礫質砂 – 密砂',en:'Gravelly – dense sand'},
- {c:'#9a9a9a',zh:'極硬砂 – 黏質砂',en:'Very stiff sand'},
- {c:'#6c6a8e',zh:'極硬細粒土',en:'Very stiff fine grained'}];
+ {c:'#c8463d',zh:'敏感細粒土',en:'Sensitive fine grained'},{c:'#7a5230',zh:'有機土 – 黏土',en:'Organic soil – clay'},
+ {c:'#4a6fa5',zh:'黏土 – 粉質黏土',en:'Clay – silty clay'},{c:'#5fa3a8',zh:'粉土混合物',en:'Silt mixtures'},
+ {c:'#9cc27a',zh:'砂混合物',en:'Sand mixtures'},{c:'#e8c95a',zh:'砂 – 粉砂',en:'Sand – silty sand'},
+ {c:'#ef9a3c',zh:'礫質砂 – 密砂',en:'Gravelly – dense sand'},{c:'#9a9a9a',zh:'極硬砂 – 黏質砂',en:'Very stiff sand'},{c:'#6c6a8e',zh:'極硬細粒土',en:'Very stiff fine grained'}];
 const zn=i=>lang==='zh'?ZONES[i].zh:ZONES[i].en;
 const IC_BANDS=[[0,1.31,7],[1.31,2.05,6],[2.05,2.6,5],[2.6,2.95,4],[2.95,3.6,3],[3.6,9,2]];
-
 const TR={
  qt:{zh:'錐尖阻力 qt',en:'Cone resistance qt',u:'MPa',g:r=>r.qt.map(v=>v/1000),zero:1},
  fs:{zh:'側壁摩阻 fs',en:'Sleeve friction fs',u:'kPa',g:r=>r.fs,zero:1},
@@ -304,27 +439,37 @@ const TR={
 };
 const tn=k=>lang==='zh'?TR[k].zh:TR[k].en;
 
-const S={gamMode:'auto',gamConst:18.5,Nkt:14,kOCR:0.33,ptsMax:3000,defGwl:2,defA:0.8,tracks:['qt','fs','u2','Rf','Ic','sbt'],z0:'',z1:'',height:760,qtLog:false,title:'',axes:{}};
-let SND=[],uid=1,isDemo=false;
+const S={gamMode:'auto',gamConst:18.5,Nkt:14,kOCR:0.33,ptsMax:3000,defGwl:2,defA:0.8,autoImp:true,tracks:['qt','fs','u2','Rf','Ic','sbt'],z0:'',z1:'',height:760,qtLog:false,title:'',axes:{}};
+const TB0={company:'',sub:'',logo:'',lw:0,lh:0,project:'',client:'',job:'',figPre:'FIG. ',figStart:1,rev:'A',drawn:'',checked:'',approved:'',date:today(),scale:'NTS',notes:''};
+const REP={items:[],sel:0,pg:0,seeded:false,page:{size:'A3',orient:'L',dpi:'200'},tb:{...TB0}};
+let SND=[],uid=1,iid=1,isDemo=false,selId=null,tab='prof';
 
-/* ---------- storage ---------- */
-const KEY='cptOverlay.v1';
-let saveT=0;
-function persist(){clearTimeout(saveT);saveT=setTimeout(()=>{try{
- const r=a=>a.map(v=>fin(v)?Math.round(v*1000)/1000:null);
- localStorage.setItem(KEY,JSON.stringify({S,lang,isDemo,snd:SND.map(s=>({name:s.name,color:s.color,vis:s.vis,gwl:s.gwl,a:s.a,raw:{z:r(s.raw.z),qc:r(s.raw.qc),fs:r(s.raw.fs),u2:r(s.raw.u2)}}))}));
-}catch(e){}},400)}
-function restore(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d)return false;
- Object.assign(S,d.S||{});lang=d.lang||'zh';isDemo=!!d.isDemo;
- const n=a=>a.map(v=>v==null?NaN:v);
- SND=(d.snd||[]).map(s=>({...s,id:uid++,raw:{z:n(s.raw.z),qc:n(s.raw.qc),fs:n(s.raw.fs),u2:n(s.raw.u2)}}));
- return true}catch(e){return false}}
+/* ---------- storage & project ---------- */
+const KEY='cptWorkbench.v2';
+const pack=s=>{const r=a=>a.map(v=>fin(v)?Math.round(v*1000)/1000:null);return {id:s.id,name:s.name,color:s.color,vis:s.vis,gwl:s.gwl,a:s.a,src:s.src||'',raw:{z:r(s.raw.z),qc:r(s.raw.qc),fs:r(s.raw.fs),u2:r(s.raw.u2)}}};
+const projData=()=>({app:'cpt-workbench',ver:2,S,REP,isDemo,snd:SND.map(pack)});
+function loadData(d){
+ const n=a=>(a||[]).map(v=>v==null?NaN:v);
+ Object.assign(S,d.S||{});
+ if(d.REP){REP.items=d.REP.items||[];REP.page={...REP.page,...(d.REP.page||{})};REP.tb={...TB0,...(d.REP.tb||{})};REP.seeded=!!d.REP.seeded;REP.sel=0;REP.pg=0}
+ isDemo=!!d.isDemo;
+ SND=(d.snd||[]).map(s=>({...s,raw:{z:n(s.raw.z),qc:n(s.raw.qc),fs:n(s.raw.fs),u2:n(s.raw.u2)}}));
+ SND.forEach(s=>{if(!s.id)s.id=uid++;});uid=Math.max(uid,...SND.map(s=>s.id+1));
+ iid=Math.max(iid,...REP.items.map(i=>(i.id||0)+1),1);
+ SND.forEach(compute);selId=SND[0]?.id??null;
+}
+let saveT=0,saveMsg='';
+function persist(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify({...projData(),lang}));const d=new Date();saveMsg='ok|'+t('stSaved',{t:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')})}catch(e){saveMsg='bad|'+t('stFail')}status()},500)}
+function restore(){
+ try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.app==='cpt-workbench'){lang=d.lang||'zh';loadData(d);return true}}catch(e){}
+ try{const d=JSON.parse(localStorage.getItem('cptOverlay.v1')||'null');if(d&&d.snd){lang=d.lang||'zh';loadData({S:d.S,isDemo:d.isDemo,snd:d.snd});return true}}catch(e){}
+ return false;
+}
 
 /* ---------- analysis ---------- */
 function compute(s){
  const {z,qc,fs,u2}=s.raw,N=z.length,a=+s.a||0,gwl=+s.gwl||0;
- const K=['z','qt','fs','u2','u0','Rf','gam','sv','svp','Qt1','Fr','Bq','Qtn','Ic','zone','Su','OCR','phi','Dr','N60','Vs','M'];
- const o={};K.forEach(k=>o[k]=new Array(N));
+ const o={};['z','qt','fs','u2','u0','Rf','gam','sv','svp','Qt1','Fr','Bq','Qtn','Ic','zone','Su','OCR','phi','Dr','N60','Vs','M'].forEach(k=>o[k]=new Array(N));
  let sv=0,zp=0,gp=null;
  for(let i=0;i<N;i++){
   const u=u2[i],qt=qc[i]+(fin(u)?u:0)*(1-a),f=fs[i];
@@ -332,7 +477,7 @@ function compute(s){
   let g=S.gamMode==='auto'?GW*(0.27*L10(Math.max(fin(Rf)?Rf:1,0.1))+0.36*L10(Math.max(qt,10)/PA)+1.236):+S.gamConst;
   if(S.gamMode==='auto')g=Math.min(23,Math.max(14,g));
   if(!fin(g))g=gp||18;
-  const dz=Math.max(0,z[i]-zp);sv+=(gp==null?g:(g+gp)/2)*dz;zp=z[i];gp=g;
+  sv+=(gp==null?g:(g+gp)/2)*Math.max(0,z[i]-zp);zp=z[i];gp=g;
   const u0=GW*Math.max(0,z[i]-gwl),svp=Math.max(sv-u0,0.5),qn=qt-sv;
   const Fr=qn>0&&fin(f)?f/qn*100:NaN,Bq=qn>0&&fin(u)?(u-u0)/qn:NaN,Qt1=qn>0?qn/svp:NaN;
   let Ic=NaN,Qtn=NaN;
@@ -340,8 +485,7 @@ function compute(s){
    for(let it=0;it<40;it++){Qtn=(qn/PA)*Math.pow(PA/svp,n);Ic=Math.sqrt((3.47-L10(Math.max(Qtn,0.1)))**2+(lf+1.22)**2);
     const nn=Math.min(1,Math.max(0.2,0.381*Ic+0.05*svp/PA-0.15));if(Math.abs(nn-n)<1e-4){n=nn;break}n=nn}
    Qtn=(qn/PA)*Math.pow(PA/svp,n)}
-  const fine=Ic>2.6,coarse=Ic<=2.6;
-  const avs=10**(0.55*Ic+1.68);
+  const fine=Ic>2.6,coarse=Ic<=2.6,avs=10**(0.55*Ic+1.68);
   o.z[i]=z[i];o.qt[i]=qt;o.fs[i]=f;o.u2[i]=u;o.u0[i]=u0;o.Rf[i]=Rf;o.gam[i]=g;o.sv[i]=sv;o.svp[i]=svp;
   o.Qt1[i]=Qt1;o.Fr[i]=Fr;o.Bq[i]=Bq;o.Qtn[i]=Qtn;o.Ic[i]=Ic;o.zone[i]=zoneOf(Qtn,Fr,Ic);
   o.Su[i]=fine&&qn>0?qn/S.Nkt:NaN;o.OCR[i]=fine?S.kOCR*Qt1:NaN;
@@ -359,6 +503,7 @@ function zoneOf(Q,F,Ic){
  for(const [lo,hi,zz] of IC_BANDS)if(Ic>=lo&&Ic<hi)return zz;
  return 2;
 }
+function domZone(r){const w=new Array(10).fill(0);for(let i=0;i<r.z.length;i++){const dz=i+1<r.z.length?r.z[i+1]-r.z[i]:0;w[r.zone[i]]+=dz}let b=0;for(let i=1;i<10;i++)if(w[i]>w[b])b=i;return b}
 const recompute=()=>{SND.forEach(compute);renderAll()};
 
 /* ---------- parsing ---------- */
@@ -367,17 +512,16 @@ function splitCSV(line,d){const out=[];let cur='',q=false;
   if(q){if(c==='"'){if(line[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
   else if(c==='"')q=true;else if(c===d){out.push(cur);cur=''}else cur+=c}
  out.push(cur);return out.map(x=>x.trim())}
-function toNum(s){if(s==null)return NaN;s=String(s).trim();if(s==='')return NaN;
- if(/^-?\d+,\d+$/.test(s))s=s.replace(',','.');const v=Number(s);return fin(v)?v:NaN}
+function toNum(s){if(s==null)return NaN;s=String(s).trim();if(s==='')return NaN;if(/^-?\d+,\d+$/.test(s))s=s.replace(',','.');const v=Number(s);return fin(v)?v:NaN}
 function parseText(txt,name){
  if(/^\s*"?GROUP"?\s*,/m.test(txt))return parseAGS(txt,name);
  const lines=txt.split(/\r?\n/).filter(l=>l.trim()!==''&&!/^\s*(#|\/\/)/.test(l));
  if(!lines.length)throw new Error(t('noData'));
  const samp=lines.slice(Math.min(5,lines.length-1),60);
- let best=null,bc=0;
- for(const d of ['\t',';',',','|']){const cs=samp.map(l=>splitCSV(l,d).length).sort((a,b)=>a-b);const m=cs[cs.length>>1];if(m>bc&&m>=2){bc=m;best=d}}
- const split=l=>best?splitCSV(l,best):l.trim().split(/\s+/);
- const rows=lines.map(split);
+ const sp=(l,d)=>d==='ws'?l.trim().split(/\s+/):splitCSV(l,d);
+ let best='ws',bc=0;
+ for(const d of ['\t',';',',','|','ws']){const cs=samp.map(l=>sp(l,d).filter(c=>fin(toNum(c))).length).sort((a,b)=>a-b);const m=cs[cs.length>>1];if(m>bc&&m>=2){bc=m;best=d}}
+ const rows=lines.map(l=>sp(l,best));
  const isNumRow=r=>{const n=r.filter(c=>fin(toNum(c))).length;return n>=2&&n>=r.length*0.5};
  let ds=-1;for(let i=0;i<rows.length-2;i++)if(isNumRow(rows[i])&&isNumRow(rows[i+1])&&isNumRow(rows[i+2])){ds=i;break}
  if(ds<0)throw new Error(t('noData'));
@@ -385,11 +529,10 @@ function parseText(txt,name){
  let headers=[],units=[];
  const pre=rows.slice(0,ds).filter(r=>r.length>=2);
  if(pre.length){const last=pre[pre.length-1];
-  if(pre.length>=2&&last.some(c=>/^\(?\s*(m|cm|ft|mpa|kpa|tsf|%|-|bar|psi|kg\/cm2?)\s*\)?$/i.test(c))){units=last;headers=pre[pre.length-2]}else headers=last}
- headers=Array.from({length:ncol},(_,i)=>(headers[i]||'')+(units[i]?' ['+units[i]+']':'')||('Col '+(i+1)));
- headers=headers.map((h,i)=>h||('Col '+(i+1)));
+  if(pre.length>=2&&last.some(c=>/^[([]?\s*(m|cm|ft|mpa|kpa|tsf|%|-|bar|psi|kg\/cm2?)\s*[)\]]?$/i.test(c))){units=last;headers=pre[pre.length-2]}else headers=last}
+ headers=Array.from({length:ncol},(_,i)=>((headers[i]||'')+(units[i]?' ['+units[i]+']':''))||('Col '+(i+1)));
  const data=rows.slice(ds).filter(isNumRow).map(r=>Array.from({length:ncol},(_,i)=>toNum(r[i])));
- return [{name:name.replace(/\.[^.]+$/,''),headers,rows:data}];
+ return [{name:name.replace(/\.[^.]+$/,''),src:name,headers,rows:data}];
 }
 function parseAGS(txt,name){
  const G={};let cur=null;
@@ -406,96 +549,114 @@ function parseAGS(txt,name){
  const by={};
  g.d.forEach(r=>{const k=(iL>=0?r[iL]:'CPT')+'|'+(iT>=0?r[iT]:'');(by[k]=by[k]||[]).push(g.h.map((_,i)=>toNum(r[i])))});
  const hd=g.h.map((h,i)=>h+(g.u[i]?' ['+g.u[i]+']':''));
+ const many=Object.keys(by).length>1;
  return Object.entries(by).map(([k,rows])=>{const [l,tt]=k.split('|');
-  return {name:l+(tt&&Object.keys(by).length>1&&tt!=='1'?' / '+tt:''),headers:hd,rows,ags:{z:iz,qc:iq,fs:iF,u2:iu},a:car[k]}});
+  return {name:l+(tt&&many&&tt!=='1'?' / '+tt:''),src:name,headers:hd,rows,ags:{z:iz,qc:iq,fs:iF,u2:iu},a:car[k]}});
 }
 
-/* ---------- import UI ---------- */
+/* ---------- import ---------- */
 const UNITS={z:[['m',1],['cm',.01],['ft',.3048]],q:[['MPa',1000],['kPa',1],['tsf',95.76],['kg/cm²',98.07],['bar',100],['psi',6.895]],u:[['kPa',1],['MPa',1000],['m H₂O',9.81],['psi',6.895],['bar',100]]};
 const FIELDS=[['z','cz','z'],['qc','cqc','q'],['fs','cfs','q'],['u2','cu2','u']];
-let queue=[],lastMap=null;
 function guess(p){
- if(p.ags){const m={...p.ags};return finishGuess(p,m)}
- const H=p.headers.map(h=>h.toLowerCase()),used=new Set(),m={z:-1,qc:-1,fs:-1,u2:-1};
- const find=re=>{const i=H.findIndex((h,j)=>!used.has(j)&&re.test(h));if(i>=0)used.add(i);return i};
- m.z=find(/depth|dpth|深度|^z\b|penetration|^d\b|^h\b/);
- m.fs=find(/^(?!.*(ratio|rf\b|比)).*(\bfs\b|f_s|sleeve|fric|側|fres)/);
- m.qc=find(/\bqc\b|q_c|\bqt\b|cone|tip|錐|端阻|\bres\b|resist/);
- m.u2=find(/\bu2\b|u_2|\bu\b|pore|pwp|孔/);
- const free=()=>{for(let j=0;j<H.length;j++)if(!used.has(j)){used.add(j);return j}return -1};
- if(m.z<0)m.z=free();if(m.qc<0)m.qc=free();if(m.fs<0)m.fs=free();
- return finishGuess(p,m);
-}
-function finishGuess(p,m){
- const col=i=>p.rows.map(r=>r[i]).filter(fin);
+ let m,ok;
+ if(p.ags){m={...p.ags};ok=m.z>=0&&m.qc>=0&&m.fs>=0}
+ else{
+  const H=p.headers.map(h=>h.toLowerCase()),used=new Set();m={z:-1,qc:-1,fs:-1,u2:-1};
+  const find=re=>{const i=H.findIndex((h,j)=>!used.has(j)&&re.test(h));if(i>=0)used.add(i);return i};
+  m.z=find(/depth|dpth|深度|^z\b|penetration|^d\b|^h\b/);
+  m.fs=find(/^(?!.*(ratio|rf\b|比)).*(\bfs\b|f_s|sleeve|fric|側|fres)/);
+  m.qc=find(/\bqc\b|q_c|\bqt\b|cone|tip|錐|端阻|\bres\b|resist/);
+  m.u2=find(/\bu2\b|u_2|\bu\b|pore|pwp|孔/);
+  ok=m.z>=0&&m.qc>=0&&m.fs>=0;
+  const free=()=>{for(let j=0;j<H.length;j++)if(!used.has(j)){used.add(j);return j}return -1};
+  if(m.z<0)m.z=free();if(m.qc<0)m.qc=free();if(m.fs<0)m.fs=free();
+ }
+ const col=i=>i<0?[]:p.rows.map(r=>r[i]).filter(fin);
  const med=a=>{const s=[...a].map(Math.abs).sort((x,y)=>x-y);return s[s.length>>1]||0};
  const hu=i=>(p.headers[i]||'').toLowerCase();
  const uq=i=>{const h=hu(i);if(/mpa/.test(h))return 0;if(/kpa/.test(h))return 1;if(/tsf/.test(h))return 2;if(/kg/.test(h))return 3;if(/bar/.test(h))return 4;if(/psi/.test(h))return 5;return -1};
- let fz=/\bft|feet/.test(hu(m.z))?2:/\bcm\b/.test(hu(m.z))?1:0;
- let fq=uq(m.qc);if(fq<0)fq=med(col(m.qc))>200?1:0;
- let ff=uq(m.fs);if(ff<0)ff=med(col(m.fs))>2?1:0;
- let fu=0;if(m.u2>=0){const h=hu(m.u2);fu=/mpa/.test(h)?1:/kpa/.test(h)?0:/psi/.test(h)?3:(med(col(m.u2))<5&&Math.max(...col(m.u2).map(Math.abs))<5?1:0)}
- return {...m,uz:fz,uqc:fq,ufs:ff,uu2:fu};
+ m.uz=/\bft|feet/.test(hu(m.z))?2:/\bcm\b/.test(hu(m.z))?1:0;
+ m.uqc=uq(m.qc);if(m.uqc<0)m.uqc=med(col(m.qc))>200?1:0;
+ m.ufs=uq(m.fs);if(m.ufs<0)m.ufs=med(col(m.fs))>2?1:0;
+ m.uu2=0;if(m.u2>=0){const h=hu(m.u2),c=col(m.u2);m.uu2=/mpa/.test(h)?1:/kpa/.test(h)?0:/psi/.test(h)?3:(c.length&&Math.max(...c.map(Math.abs))<5?1:0)}
+ m.ok=ok;return m;
 }
 function build(p,m){
- const f=(k,set)=>UNITS[set][m['u'+k]][1];
- const pts=[];
+ const f=(k,set)=>UNITS[set][m['u'+k]][1],pts=[];
  for(const r of p.rows){const z=r[m.z]*f('z','z'),q=r[m.qc]*f('qc','q');if(!fin(z)||!fin(q))continue;
   pts.push([z,q,m.fs>=0?r[m.fs]*f('fs','q'):NaN,m.u2>=0?r[m.u2]*f('u2','u'):NaN])}
  pts.sort((a,b)=>a[0]-b[0]);
  return {z:pts.map(x=>x[0]),qc:pts.map(x=>x[1]),fs:pts.map(x=>x[2]),u2:pts.map(x=>x[3])};
 }
-function addSounding(name,raw,gwl,a){
- if(isDemo){SND=[];isDemo=false;S.title='';$('#pTitle').value='';$('#pTitle2').value=''}
- const s={id:uid++,name,color:COLORS[SND.length%COLORS.length],vis:true,gwl:fin(gwl)?gwl:+S.defGwl,a:fin(a)?a:+S.defA,raw};
- compute(s);SND.push(s);
+function confident(p){if(!p.map.ok)return false;const r=build(p,p.map);if(r.z.length<5)return false;
+ const q=[...r.qc].sort((a,b)=>a-b),mq=q[q.length>>1];return mq>30&&mq<150000&&r.fs.filter(fin).length>r.z.length*0.8}
+function clearDemo(){if(isDemo){SND=[];REP.items=[];REP.seeded=false;isDemo=false;S.title='';syncInputs()}}
+function addSounding(p,raw){
+ const s={id:uid++,name:p.name,src:p.src||'',color:COLORS[SND.length%COLORS.length],vis:true,gwl:fin(+p.gwl)?+p.gwl:+S.defGwl,a:fin(+p.a)?+p.a:+S.defA,raw};
+ compute(s);SND.push(s);return s.id;
+}
+let pend=[],lastBatch=null;
+function importPending(){
+ clearDemo();const ids=[];
+ pend.filter(p=>p.on).forEach(p=>{const raw=build(p,p.map);if(raw.z.length)ids.push(addSounding(p,raw))});
+ lastBatch={pend,ids};pend=[];
+ if(ids.length&&!SND.some(s=>s.id===selId))selId=ids[0];
+ closeModal();renderAll();persist();
+ toast(t('imported',{n:ids.length}),{label:t('review'),fn:()=>{const b=lastBatch;SND=SND.filter(s=>!b.ids.includes(s.id));pend=b.pend;renderAll();openBatch()}});
 }
 const modal=$('#modal'),mbox=$('#mbox');
-const closeModal=()=>{modal.classList.remove('on');mbox.innerHTML=''};
-function openMapper(){
- if(!queue.length){closeModal();renderAll();persist();return}
- const p=queue[0],m=p.map||guess(p);p.map=m;
- const opt=(sel,allowNone)=>(allowNone?`<option value="-1">${t('none')}</option>`:'')+p.headers.map((h,i)=>`<option value="${i}"${i===sel?' selected':''}>${esc(h)}</option>`).join('');
- const uopt=(set,sel)=>UNITS[set].map((u,i)=>`<option value="${i}"${i===sel?' selected':''}>${u[0]}</option>`).join('');
- mbox.innerHTML=`<h3>${t('imp')} <small style="font-weight:500;color:var(--mut)">(${queue.length})</small></h3>
- <label class="lab" for="mName">${t('name')}</label><input id="mName" type="text" value="${esc(p.name)}">
- <div class="mg"><span></span><b>${t('col')}</b><b>${t('unit')}</b>
- ${FIELDS.map(([k,l,set])=>`<b>${t(l)}</b><select data-mc="${k}">${opt(m[k],k==='u2')}</select><select data-mu="${k}">${uopt(set,m['u'+k])}</select>`).join('')}</div>
- <div class="g2"><div><label class="lab" for="mGwl">GWL (m)</label><input id="mGwl" type="number" step="0.1" value="${S.defGwl}"></div>
- <div><label class="lab" for="mA">a</label><input id="mA" type="number" step="0.01" value="${fin(p.a)?p.a:S.defA}"></div></div>
- <p class="lab">${t('prev')}</p><div class="scroll"><table class="res" id="mPrev"></table></div>
- ${queue.length>1?`<label class="chip" style="margin-top:10px"><input type="checkbox" id="mAll">${t('applyAll')}</label>`:''}
- <div class="btns" style="margin-top:14px;justify-content:flex-end"><button id="mCancel">${t('cancel')}</button><button id="mSkip">${t('skip')}</button><button class="pri" id="mOk">${t('doImp')}</button></div>`;
- const upd=()=>{
-  $$('[data-mc]',mbox).forEach(e=>m[e.dataset.mc]=+e.value);$$('[data-mu]',mbox).forEach(e=>m['u'+e.dataset.mu]=+e.value);
-  const r=build({rows:p.rows.slice(0,8)},m);
-  $('#mPrev').innerHTML='<tr><th>z (m)</th><th>qc (MPa)</th><th>fs (kPa)</th><th>u2 (kPa)</th></tr>'+r.z.map((z,i)=>`<tr><td>${z.toFixed(2)}</td><td>${(r.qc[i]/1000).toFixed(3)}</td><td>${fin(r.fs[i])?r.fs[i].toFixed(1):'–'}</td><td>${fin(r.u2[i])?r.u2[i].toFixed(1):'–'}</td></tr>`).join('');
- };
- mbox.oninput=upd;upd();
- $('#mCancel').onclick=()=>{queue=[];closeModal();renderAll()};
- $('#mSkip').onclick=()=>{queue.shift();openMapper()};
- $('#mOk').onclick=()=>{
-  if(m.qc<0||m.fs<0){toast(t('needFs'));return}
-  const gwl=parseFloat($('#mGwl').value),a=parseFloat($('#mA').value),all=$('#mAll')?.checked;
-  const raw=build(p,m);if(!raw.z.length){toast(t('noData'));return}
-  addSounding($('#mName').value.trim()||p.name,raw,gwl,a);queue.shift();let n=1;
-  if(all){queue=queue.filter(q=>{if(q.headers.length!==p.headers.length)return true;const r=build(q,m);if(r.z.length){addSounding(q.name,r,gwl,fin(q.a)?q.a:a);n++}return false})}
-  toast(t('imported')+' '+n);openMapper();
- };
+const closeModal=()=>{modal.classList.remove('on');mbox.innerHTML='';mbox.oninput=mbox.onclick=mbox.onchange=null};
+function batchSummary(p){
+ const m=p.map,h=i=>i>=0?esc(p.headers[i]):'–',u=(k,set)=>UNITS[set][m['u'+k]][0],r=build(p,m);
+ return `z: ${h(m.z)} (${u('z','z')}) · qc: ${h(m.qc)} (${u('qc','q')}) · fs: ${h(m.fs)} (${u('fs','q')}) · u2: ${m.u2>=0?h(m.u2)+' ('+u('u2','u')+')':'–'} · ${r.z.length} ${t('pts')}${r.z.length?` · ${r.z[0].toFixed(2)}–${r.z[r.z.length-1].toFixed(2)} m`:''}`;
+}
+function mapperHTML(p,i){
+ const m=p.map;
+ const opt=(sel,none)=>(none?`<option value="-1">${t('none')}</option>`:'')+p.headers.map((h,j)=>`<option value="${j}"${j===sel?' selected':''}>${esc(h)}</option>`).join('');
+ const uopt=(set,sel)=>UNITS[set].map((u,j)=>`<option value="${j}"${j===sel?' selected':''}>${u[0]}</option>`).join('');
+ const r=build({rows:p.rows.slice(0,6)},m);
+ return `<div class="mg"><span></span><b>${t('col')}</b><b>${t('unit')}</b>${FIELDS.map(([k,l,set])=>`<b>${t(l)}</b><select data-mc="${k}" data-i="${i}">${opt(m[k],k==='u2')}</select><select data-mu="${k}" data-i="${i}">${uopt(set,m['u'+k])}</select>`).join('')}</div>
+ <p class="lab">${t('prev')}</p><div class="scroll"><table class="res"><tr><th>z</th><th>qc</th><th>fs</th><th>u2</th></tr>${r.z.map((z,j)=>`<tr><td>${z.toFixed(2)}</td><td>${(r.qc[j]/1000).toFixed(3)}</td><td>${fin(r.fs[j])?r.fs[j].toFixed(1):'–'}</td><td>${fin(r.u2[j])?r.u2[j].toFixed(1):'–'}</td></tr>`).join('')}</table></div>`;
+}
+function openBatch(){
+ if(!pend.length){closeModal();return}
+ const n=pend.filter(p=>p.on).length;
+ mbox.innerHTML=`<h3>${t('bTitle')} (${pend.length})</h3>
+ <div class="row" style="flex-wrap:wrap;margin:8px 0 12px"><label class="row">GWL (m)<input id="bG" type="number" step="0.1" value="${S.defGwl}" style="width:90px"></label><label class="row">a<input id="bA" type="number" step="0.01" value="${S.defA}" style="width:90px"></label><button class="ib" id="bApply">${t('bAll')}</button></div>
+ ${pend.map((p,i)=>{const ok=confident(p);return `<div class="brow">
+  <div class="row" style="flex-wrap:wrap"><input type="checkbox" data-on="${i}"${p.on?' checked':''} aria-label="include"><input type="text" data-nm="${i}" value="${esc(p.name)}" aria-label="${t('name')}"><span class="badge ${ok?'ok':'warn'}">${ok?'✓ '+t('bOk'):'! '+t('bWarn')}</span>
+   <label class="row" style="font-size:13px">GWL<input type="number" step="0.1" data-gw="${i}" value="${p.gwl}" style="width:80px"></label><label class="row" style="font-size:13px">a<input type="number" step="0.01" data-aa="${i}" value="${p.a}" style="width:80px"></label>
+   <button class="ib" data-ed="${i}">${t('bMap')} ${p.open?'▴':'▾'}</button></div>
+  <div class="bsum" id="bs${i}">${batchSummary(p)}</div>
+  ${p.open?`<div id="bm${i}">${mapperHTML(p,i)}</div>`:''}</div>`}).join('')}
+ <label class="chip" style="margin-top:6px"><input type="checkbox" id="bAuto"${S.autoImp?' checked':''}>${t('bAuto')}</label>
+ <div class="btns" style="margin-top:14px;justify-content:flex-end"><button id="bCancel">${t('cancel')}</button><button class="pri" id="bOkB"${n?'':' disabled'}>${t('doImp',{n})}</button></div>`;
+ mbox.onclick=e=>{const el=e.target;
+  if(el.id==='bCancel'){pend=[];closeModal()}
+  else if(el.id==='bOkB'){if(pend.some(p=>p.on&&(p.map.qc<0||p.map.fs<0||p.map.z<0))){toast(t('needFs'));return}S.autoImp=$('#bAuto').checked;syncInputs();importPending()}
+  else if(el.id==='bApply'){const g=parseFloat($('#bG').value),a=parseFloat($('#bA').value);pend.forEach(p=>{if(fin(g))p.gwl=g;if(fin(a))p.a=a});openBatch()}
+  else if(el.dataset.ed){const p=pend[+el.dataset.ed];p.open=!p.open;openBatch()}};
+ mbox.onchange=e=>{const el=e.target,d=el.dataset;
+  if(d.on){pend[+d.on].on=el.checked;openBatch()}
+  else if(d.mc||d.mu){const p=pend[+d.i];if(d.mc)p.map[d.mc]=+el.value;else p.map['u'+d.mu]=+el.value;p.map.ok=true;$('#bs'+d.i).innerHTML=batchSummary(p);$('#bm'+d.i).innerHTML=mapperHTML(p,+d.i)}};
+ mbox.oninput=e=>{const el=e.target,d=el.dataset;if(d.nm)pend[+d.nm].name=el.value;else if(d.gw)pend[+d.gw].gwl=el.value;else if(d.aa)pend[+d.aa].a=el.value};
  modal.classList.add('on');
 }
 let xlsxP=null;
 const loadXLSX=()=>xlsxP||(xlsxP=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=()=>{xlsxP=null;no(new Error(t('xlsxFail')))};document.head.appendChild(s)}));
+function queueItems(items){items.forEach(p=>{p.map=guess(p);p.gwl=S.defGwl;p.a=fin(p.a)?p.a:S.defA;p.on=true;p.open=false;pend.push(p)})}
 async function handleFiles(files){
  for(const f of files){
   try{
+   if(/\.json$/i.test(f.name)){const d=JSON.parse(await f.text());if(d&&d.app==='cpt-workbench'){openProject(d);continue}throw new Error(t('badProj'))}
    if(/\.xlsx?$/i.test(f.name)){
     await loadXLSX();const wb=window.XLSX.read(await f.arrayBuffer(),{type:'array'});
-    for(const sn of wb.SheetNames){try{queue.push(...parseText(window.XLSX.utils.sheet_to_csv(wb.Sheets[sn],{FS:'\t'}),wb.SheetNames.length>1?f.name.replace(/\.[^.]+$/,'')+' – '+sn:f.name))}catch(e){}}
-   }else queue.push(...parseText(await f.text(),f.name));
+    for(const sn of wb.SheetNames){try{const it=parseText(window.XLSX.utils.sheet_to_csv(wb.Sheets[sn],{FS:'\t'}),wb.SheetNames.length>1?f.name.replace(/\.[^.]+$/,'')+' – '+sn:f.name);it.forEach(x=>x.src=f.name);queueItems(it)}catch(e){}}
+   }else queueItems(parseText(await f.text(),f.name));
   }catch(e){toast(f.name+': '+e.message)}
  }
- if(queue.length)openMapper();
+ if(!pend.length)return;
+ if(S.autoImp&&pend.every(confident))importPending();else openBatch();
 }
 function openPaste(){
  mbox.innerHTML=`<h3>${t('pasteT')}</h3><p class="note">${t('pasteH')}</p>
@@ -503,19 +664,36 @@ function openPaste(){
  <textarea id="pTxt" rows="12" style="margin-top:10px;font-family:monospace;font-size:14px"></textarea>
  <div class="btns" style="margin-top:12px;justify-content:flex-end"><button id="pC">${t('cancel')}</button><button class="pri" id="pOk">${t('parse')}</button></div>`;
  $('#pC').onclick=closeModal;
- $('#pOk').onclick=()=>{try{queue.push(...parseText($('#pTxt').value,$('#pName').value||'CPT'));openMapper()}catch(e){toast(e.message)}};
+ $('#pOk').onclick=()=>{try{queueItems(parseText($('#pTxt').value,$('#pName').value||'CPT'));openBatch()}catch(e){toast(e.message)}};
  modal.classList.add('on');$('#pTxt').focus();
 }
 
+/* ---------- project actions ---------- */
+function snapshot(){return JSON.stringify(projData())}
+function newProject(){
+ const prev=snapshot();
+ SND=[];REP.items=[];REP.seeded=false;REP.sel=0;REP.pg=0;isDemo=false;selId=null;S.title='';S.axes={};S.z0='';S.z1='';
+ const keep={company:REP.tb.company,sub:REP.tb.sub,logo:REP.tb.logo,lw:REP.tb.lw,lh:REP.tb.lh,figPre:REP.tb.figPre,drawn:REP.tb.drawn,checked:REP.tb.checked,approved:REP.tb.approved,scale:REP.tb.scale};
+ REP.tb={...TB0,...keep,date:today()};
+ syncInputs();renderAll();persist();
+ toast(t('newDone'),{label:t('undo'),fn:()=>{loadData(JSON.parse(prev));syncInputs();renderAll();persist()}});
+}
+function openProject(d){
+ const prev=snapshot();loadData(d);syncInputs();applyLang();persist();
+ toast(t('opened'),{label:t('undo'),fn:()=>{loadData(JSON.parse(prev));syncInputs();renderAll();persist()}});
+}
+const safe=s=>String(s||'').replace(/[\\/:*?"<>|\n\r]+/g,'_').trim().slice(0,60);
+function saveProject(){saveFile((safe(REP.tb.project)||'CPT_project')+'.json',JSON.stringify(projData()))}
+
 /* ---------- demo data ---------- */
 function demo(){
- SND=[];
+ SND=[];REP.items=[];REP.seeded=false;
  for(let k=0;k<3;k++){
   let seed=11+k*977;const r=()=>(seed=(seed*1664525+1013904223)%4294967296)/4294967296;
   const gwl=1.8+k*0.4,off=[0,1.2,-0.8][k],end=20+k*1.5;let e=0;
   const z=[],qc=[],fs=[],u2=[];
   for(let d=0.1;d<=end;d+=0.05){
-   e=0.8*e+0.2*(r()-0.5)*2;const n=1+0.25*e+0.06*(r()-0.5);const u0=GW*Math.max(0,d-gwl);
+   e=0.8*e+0.2*(r()-0.5)*2;const n=1+0.25*e+0.06*(r()-0.5),u0=GW*Math.max(0,d-gwl);
    let q,rf,du;
    if(d<1.6)[q,rf,du]=[2.5+1.5*Math.sin(d*3),0.9,0];
    else if(d<7.5+off)[q,rf,du]=[0.32+0.028*d,3.2,0.55];
@@ -524,10 +702,12 @@ function demo(){
    else [q,rf,du]=[2.4+0.09*d,4.1,0.25];
    const qk=q*1000*n;qc.push(qk);fs.push(qk*rf/100*(1+0.12*e));u2.push(u0+du*qk*(1+0.1*e));z.push(+d.toFixed(2));
   }
-  SND.push({id:uid++,name:'CPT-0'+(k+1),color:COLORS[k],vis:true,gwl,a:0.8,raw:{z,qc,fs,u2}});
+  SND.push({id:uid++,name:'CPT-0'+(k+1),src:'demo',color:COLORS[k],vis:true,gwl,a:0.8,raw:{z,qc,fs,u2}});
  }
- isDemo=true;S.title=lang==='zh'?'示範地盤 – CPT 疊加':'Demo site – CPT overlay';
- recompute();persist();
+ SND.forEach(compute);selId=SND[0].id;isDemo=true;
+ S.title=lang==='zh'?'示範地盤 – CPT 疊加':'Demo site – CPT overlay';
+ if(!REP.tb.project)REP.tb.project=lang==='zh'?'示範地盤土力勘察':'Demo site investigation';
+ syncInputs();renderAll();persist();
 }
 
 /* ---------- plotting helpers ---------- */
@@ -535,9 +715,21 @@ function nice(lo,hi,n){if(!(hi>lo))hi=lo+1;const span=hi-lo;let st=10**Math.floo
  st*=e>=7.5?10:e>=3.5?5:e>=1.5?2:1;const a=Math.floor(lo/st+1e-9)*st,b=Math.ceil(hi/st-1e-9)*st,ts=[];
  for(let v=a;v<=b+st/2;v+=st)ts.push(+v.toFixed(10));return {lo:a,hi:b,t:ts}}
 const fmt=v=>{const a=Math.abs(v);return a>=1000?v.toFixed(0):String(+v.toPrecision(4))};
-const ew=(s,f)=>[...String(s)].reduce((a,c)=>a+(c.charCodeAt(0)>0x2e80?f:f*0.56),0);
-const tx=(x,y,s,o={})=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${o.f||11}"${o.a?` text-anchor="${o.a}"`:''}${o.w?` font-weight="${o.w}"`:''} fill="${o.c||'#1d2440'}"${o.r?` transform="rotate(${o.r} ${x.toFixed(1)} ${y.toFixed(1)})"`:''}>${esc(s)}</text>`;
+const ew=(s,f)=>[...String(s)].reduce((a,c)=>a+(c.charCodeAt(0)>0x2e80?f:f*0.58),0);
+const tx=(x,y,s,o={})=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${(+(o.f||11)).toFixed(2)}"${o.a?` text-anchor="${o.a}"`:''}${o.w?` font-weight="${o.w}"`:''} fill="${o.c||'#1d2440'}"${o.r?` transform="rotate(${o.r} ${x.toFixed(1)} ${y.toFixed(1)})"`:''}>${esc(s)}</text>`;
+function wrapT(s,maxW,f,maxL){
+ const out=[];
+ for(const para of String(s||'').split('\n')){
+  const tok=para.match(/[⺀-￿]|[^\s⺀-￿]+|\s+/g)||[];let cur='';
+  for(const tk of tok){const nx=cur+tk;if(ew(nx,f)<=maxW||!cur.trim())cur=nx;else{out.push(cur.trimEnd());cur=tk.trimStart()}}
+  if(cur.trim())out.push(cur.trimEnd());
+ }
+ const cut=l=>{if(ew(l,f)<=maxW)return l;while(l&&ew(l+'…',f)>maxW)l=l.slice(0,-1);return l+'…'};
+ if(out.length>maxL){out.length=maxL;let l=out[maxL-1];while(l&&ew(l+'…',f)>maxW)l=l.slice(0,-1);out[maxL-1]=l+'…'}
+ return out.map(cut);
+}
 const visS=()=>SND.filter(s=>s.vis&&s.res&&s.res.z.length);
+const bySnd=ids=>ids.map(id=>SND.find(s=>s.id===id)).filter(s=>s&&s.res&&s.res.z.length);
 function legendSVG(vis,x,y,w){let cx=x,cy=y,o='';
  vis.forEach(s=>{const iw=26+ew(s.name,12)+18;if(cx+iw>x+w&&cx>x){cx=x;cy+=20}
   o+=`<line x1="${cx}" y1="${cy-4}" x2="${cx+20}" y2="${cy-4}" stroke="${s.color}" stroke-width="3"/>`+tx(cx+26,cy,s.name,{f:12});cx+=iw});
@@ -546,39 +738,32 @@ function zoneSVG(x,y,w,one){let cx=x,cy=y,o=tx(x,y,t('zones'),{f:11,w:600});cy+=
  for(let i=1;i<=9;i++){const lb=i+'  '+zn(i),iw=one?w:18+ew(lb,11)+16;if(!one&&cx+iw>x+w&&cx>x){cx=x;cy+=17}
   o+=`<rect x="${cx}" y="${cy-10}" width="12" height="12" fill="${ZONES[i].c}" stroke="#0003"/>`+tx(cx+17,cy,lb,{f:11});if(one)cy+=17;else cx+=iw}
  return {o,h:cy-y+(one?0:17)}}
-function depthRange(vis){const z0=parseFloat(S.z0),z1=parseFloat(S.z1);
- const mx=Math.max(...vis.map(s=>s.res.z[s.res.z.length-1]));
- const a=fin(z0)?z0:0,b=fin(z1)&&z1>a?z1:nice(a,mx,8).hi;return [a,b]}
+function dRange(snd,z0s,z1s){const z0=parseFloat(z0s),z1=parseFloat(z1s);const mx=Math.max(...snd.map(s=>s.res.z[s.res.z.length-1]));const a=fin(z0)?z0:0;return [a,fin(z1)&&z1>a?z1:nice(a,mx,8).hi]}
 function pathOf(zs,vs,X,Y,cap){let d='',pen=false;const st=Math.max(1,Math.ceil(zs.length/cap));
  for(let i=0;i<zs.length;i+=st){const v=vs[i];if(!fin(v)){pen=false;continue}d+=(pen?'L':'M')+X(v).toFixed(1)+' '+Y(zs[i]).toFixed(1);pen=true}return d}
+const svgOpen=(W,H,attrs)=>`<svg xmlns="http://www.w3.org/2000/svg" ${attrs||`width="${Math.round(W)}" height="${Math.round(H)}"`} viewBox="0 0 ${W.toFixed(1)} ${H.toFixed(1)}" font-family="${FONT}"><rect width="${W.toFixed(1)}" height="${H.toFixed(1)}" fill="#fff"/>`;
+const profNeed=n=>58+18+n*104+26*Math.max(0,n-1);
 
-/* ---------- profile overlay ---------- */
-function drawProf(){
- const box=$('#prof'),W0=box.clientWidth;if(!W0)return;
- const vis=visS(),keys=S.tracks.filter(k=>TR[k]);
- if(!vis.length){box.innerHTML=`<div class="empty">${t('empty')}</div>`;return}
- if(!keys.length){box.innerHTML=`<div class="empty">${t('noTrack')}</div>`;return}
- const L=58,R=18,gap=26,nT=keys.length;let tw=(W0-L-R-gap*(nT-1))/nT;if(tw<118)tw=118;
- const W=Math.round(L+R+nT*tw+gap*(nT-1)),H=Math.max(360,+S.height||760);
- const lg=legendSVG(vis,L,S.title?48:24,W-L-R);
- const top=(S.title?48:24)+lg.h+64;
+/* ---------- renderers ---------- */
+function renderProf(c,W,H,idp,attrs){
+ const vis=c.snd,keys=c.tracks.filter(k=>TR[k]);
+ const L=58,R=18,gap=26,nT=keys.length,tw=(W-L-R-gap*(nT-1))/nT;
+ const ty=c.title?48:22,lg=legendSVG(vis,L,ty,W-L-R),top=ty+lg.h+64;
  const zs=keys.some(k=>k==='Ic'||k==='sbt')?zoneSVG(L,0,W-L-R,false):null;
  const bot=zs?zs.h+34:22,ph=H-top-bot;
- const [z0,z1]=depthRange(vis),Y=z=>top+(z-z0)/(z1-z0)*ph;
+ const [z0,z1]=dRange(vis,c.z0,c.z1),Y=z=>top+(z-z0)/(z1-z0)*ph;
  const dt=nice(z0,z1,Math.max(4,Math.round(ph/55))).t.filter(v=>v>=z0-1e-9&&v<=z1+1e-9);
- let o=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${FONT}"><rect width="${W}" height="${H}" fill="#fff"/>`;
- if(S.title)o+=tx(L,28,S.title,{f:17,w:700,c:'#0b1f4b'});
- o+=lg.o;
- o+=tx(16,top+ph/2,t('depth'),{f:12,a:'middle',r:-90});
+ let o=svgOpen(W,H,attrs);
+ if(c.title)o+=tx(L,28,c.title,{f:17,w:700,c:'#0b1f4b'});
+ o+=lg.o+tx(16,top+ph/2,t('depth'),{f:12,a:'middle',r:-90});
  keys.forEach((k,ti)=>{
-  const T=TR[k],x0=L+ti*(tw+gap),cid='cp'+ti;
-  o+=`<defs><clipPath id="${cid}"><rect x="${x0}" y="${top}" width="${tw}" height="${ph}"/></clipPath></defs>`;
-  // title (wrap to 2 lines)
+  const T=TR[k],x0=L+ti*(tw+gap),cid=idp+'c'+ti;
+  o+=`<defs><clipPath id="${cid}"><rect x="${x0.toFixed(1)}" y="${top}" width="${tw.toFixed(1)}" height="${ph.toFixed(1)}"/></clipPath></defs>`;
   const nm=tn(k),words=nm.split(' ');let l1=nm,l2='';
   if(ew(nm,12)>tw-4&&words.length>1){let i=words.length-1;while(i>1&&ew(words.slice(0,i).join(' '),12)>tw-4)i--;l1=words.slice(0,i).join(' ');l2=words.slice(i).join(' ')}
   o+=tx(x0+tw/2,top-(l2?56:44),l1,{f:12,w:600,a:'middle'});if(l2)o+=tx(x0+tw/2,top-42,l2,{f:12,w:600,a:'middle'});
   o+=tx(x0+tw/2,top-28,'('+T.u+')',{f:10.5,a:'middle',c:'#56607e'});
-  dt.forEach(v=>o+=`<line x1="${x0}" x2="${x0+tw}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#e3e7f0"/>`);
+  dt.forEach(v=>o+=`<line x1="${x0.toFixed(1)}" x2="${(x0+tw).toFixed(1)}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#e3e7f0"/>`);
   if(ti===0)dt.forEach(v=>o+=tx(x0-6,Y(v)+4,fmt(v),{f:11,a:'end'}));
   if(T.sp){
    const cw=tw/vis.length;
@@ -587,83 +772,119 @@ function drawProf(){
      const za=i===0?r.z[0]:(r.z[i-1]+r.z[i])/2,zb=k2+1<r.z.length?(r.z[k2]+r.z[k2+1])/2:r.z[k2];
      if(zz&&zb>z0&&za<z1)o+=`<rect x="${cx.toFixed(1)}" y="${Y(Math.max(za,z0)).toFixed(1)}" width="${(cw-(vis.length>1?2:0)).toFixed(1)}" height="${Math.max(0.5,Y(Math.min(zb,z1))-Y(Math.max(za,z0))).toFixed(1)}" fill="${ZONES[zz].c}"/>`;
      i=k2+1}
-    o+=`<rect x="${cx.toFixed(1)}" y="${top-14}" width="${(cw-2).toFixed(1)}" height="6" fill="${s.color}"/>`;
+    o+=`<rect x="${cx.toFixed(1)}" y="${top-14}" width="${Math.max(1,cw-2).toFixed(1)}" height="6" fill="${s.color}"/>`;
     if(cw>=34)o+=tx(cx+cw/2-1,top-18,s.name.length>8&&cw<60?s.name.slice(0,7)+'…':s.name,{f:9.5,a:'middle',c:'#56607e'});
    });
   }else{
    const vals=vis.map(s=>T.g(s.res));
-   const ax=S.axes[k]||{},mn=parseFloat(ax.min),mx=parseFloat(ax.max),man=fin(mn)&&fin(mx)&&mx>mn,lg=k==='qt'&&S.qtLog;
+   const ax=(c.axes||{})[k]||{},mn=parseFloat(ax.min),mx=parseFloat(ax.max),man=fin(mn)&&fin(mx)&&mx>mn,lg2=k==='qt'&&c.qtLog;
    let lo,hi;
-   if(man){lo=mn;hi=mx}else if(T.fix&&!lg){[lo,hi]=T.fix}else{
+   if(man){lo=mn;hi=mx}else if(T.fix&&!lg2){[lo,hi]=T.fix}else{
     const all=[];vis.forEach((s,j)=>{const r=s.res;for(let i=0;i<r.z.length;i++)if(r.z[i]>=z0&&r.z[i]<=z1&&fin(vals[j][i]))all.push(vals[j][i]);if(T.u0)for(let i=0;i<r.z.length;i++)if(r.z[i]<=z1)all.push(r.u0[i])});
     all.sort((a,b)=>a-b);if(!all.length)all.push(0,1);
     lo=all[Math.floor(all.length*0.003)];hi=all[Math.floor((all.length-1)*0.997)];if(T.zero)lo=Math.min(0,lo);if(T.u0)hi=Math.max(hi,all[all.length-1]*0.6)}
    let X,ticks;
-   if(lg){const a=Math.max(lo>0?lo:0.1,0.01),b=Math.max(hi,a*10),la=man?L10(a):Math.floor(L10(a)),lb=man?L10(b):Math.ceil(L10(b));
+   if(lg2){const a=Math.max(lo>0?lo:0.1,0.01),b=Math.max(hi,a*10),la=man?L10(a):Math.floor(L10(a)),lb=man?L10(b):Math.ceil(L10(b));
     X=v=>x0+(L10(Math.max(v,1e-6))-la)/(lb-la)*tw;ticks=[];for(let e=Math.ceil(la);e<=Math.floor(lb);e++)ticks.push(10**e);
-    for(let e=Math.floor(la);e<lb;e++)for(let m=2;m<10;m++){const v=m*10**e;if(L10(v)>la&&L10(v)<lb)o+=`<line x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${top}" y2="${top+ph}" stroke="#f0f2f7"/>`}}
+    for(let e=Math.floor(la);e<lb;e++)for(let m=2;m<10;m++){const v=m*10**e;if(L10(v)>la&&L10(v)<lb)o+=`<line x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${top}" y2="${(top+ph).toFixed(1)}" stroke="#f0f2f7"/>`}}
    else{const nt=nice(lo,hi,Math.max(3,Math.floor(tw/34)));if(!man&&!T.fix){lo=nt.lo;hi=nt.hi}ticks=nt.t.filter(v=>v>=lo-1e-9&&v<=hi+1e-9);X=v=>x0+(v-lo)/(hi-lo)*tw}
-   if(T.bands)IC_BANDS.forEach(([a,b,zz])=>{const xa=Math.max(x0,X(a)),xb=Math.min(x0+tw,X(b));if(xb>xa)o+=`<rect x="${xa.toFixed(1)}" y="${top}" width="${(xb-xa).toFixed(1)}" height="${ph}" fill="${ZONES[zz].c}" opacity=".28"/>`});
+   if(T.bands)IC_BANDS.forEach(([a,b,zz])=>{const xa=Math.max(x0,X(a)),xb=Math.min(x0+tw,X(b));if(xb>xa)o+=`<rect x="${xa.toFixed(1)}" y="${top}" width="${(xb-xa).toFixed(1)}" height="${ph.toFixed(1)}" fill="${ZONES[zz].c}" opacity=".28"/>`});
    const lw=Math.max(...ticks.map(v=>ew(fmt(v),10.5))),every=ticks.length>1&&tw/(ticks.length-1)<lw+14?2:1;
-   ticks.forEach((v,ti2)=>{const xx=X(v).toFixed(1);o+=`<line x1="${xx}" x2="${xx}" y1="${top}" y2="${top+ph}" stroke="#e3e7f0"/><line x1="${xx}" x2="${xx}" y1="${top-4}" y2="${top}" stroke="#1d2440"/>`+(ti2%every?'':tx(+xx,top-8,fmt(v),{f:10.5,a:Math.abs(+xx-x0)<3?'start':Math.abs(+xx-x0-tw)<3?'end':'middle'}))});
+   ticks.forEach((v,j)=>{const xx=X(v);o+=`<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${top}" y2="${(top+ph).toFixed(1)}" stroke="#e3e7f0"/><line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${top-4}" y2="${top}" stroke="#1d2440"/>`+(j%every?'':tx(xx,top-8,fmt(v),{f:10.5,a:Math.abs(xx-x0)<3?'start':Math.abs(xx-x0-tw)<3?'end':'middle'}))});
    o+=`<g clip-path="url(#${cid})">`;
    vis.forEach((s,j)=>{
     if(T.u0)o+=`<path d="${pathOf(s.res.z,s.res.u0,X,Y,S.ptsMax)}" fill="none" stroke="${s.color}" stroke-width="1" stroke-dasharray="5 3" opacity=".8"/>`;
     o+=`<path d="${pathOf(s.res.z,vals[j],X,Y,S.ptsMax)}" fill="none" stroke="${s.color}" stroke-width="1.3" stroke-linejoin="round"/>`});
    o+='</g>';
   }
-  o+=`<rect x="${x0}" y="${top}" width="${tw}" height="${ph}" fill="none" stroke="#1d2440"/>`;
+  o+=`<rect x="${x0.toFixed(1)}" y="${top}" width="${tw.toFixed(1)}" height="${ph.toFixed(1)}" fill="none" stroke="#1d2440"/>`;
  });
  if(zs)o+=zoneSVG(L,top+ph+30,W-L-R,false).o;
- box.innerHTML=o+'</svg>';
+ return o+'</svg>';
 }
-
-/* ---------- SBTn chart ---------- */
-function drawSBT(){
- const box=$('#sbtFig'),W=box.clientWidth;if(!W)return;
- const vis=visS();if(!vis.length){box.innerHTML=`<div class="empty">${t('empty')}</div>`;return}
- const side=W>=820,L=62,R=18,ps=Math.round(Math.max(240,Math.min(580,(side?W-250:W)-L-R)));
- const ttl=S.title||t('sbtTitle');
- const lg=legendSVG(vis,L,50,(side?ps:W-L-R));const T=50+lg.h+8;
+function renderSBT(c,W,Hmax,idp,attrs){
+ const vis=c.snd,side=W>=820,R=18,fit=fin(Hmax);let L=62;
+ const ty=c.title?50:22,lw0=side?Math.min(560,W-330):W-L-R,T=ty+legendSVG(vis,L,ty,lw0).h+8;
  const zb=side?null:zoneSVG(L,0,W-L-R,false);
- const H=Math.round(T+ps+48+(zb?zb.h+16:0));
+ let ps=(side?W-250:W)-L-R;
+ ps=fit?Math.min(ps,Hmax-T-48-(zb?zb.h+16:0)):Math.min(ps,580);ps=Math.max(200,ps);
+ if(fit&&side)L+=Math.max(0,(W-L-R-ps-250)/2);
+ const lg=legendSVG(vis,L,ty,lw0);
+ const H=fit?Hmax:T+ps+48+(zb?zb.h+16:0);
  const X=f=>L+(L10(f)+1)/2*ps,Y=q=>T+(3-L10(q))/3*ps;
- let o=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${FONT}"><rect width="${W}" height="${H}" fill="#fff"/>`;
- o+=tx(L,28,ttl,{f:17,w:700,c:'#0b1f4b'})+lg.o;
- o+=`<defs><clipPath id="sbc"><rect x="${L}" y="${T}" width="${ps}" height="${ps}"/></clipPath></defs>`;
- for(let e=-1;e<1;e++)for(let m=1;m<10;m++){const v=m*10**e,x=X(v).toFixed(1);o+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ps}" stroke="${m===1?'#cfd5e3':'#eef0f5'}"/>`}
- for(let e=0;e<3;e++)for(let m=1;m<10;m++){const v=m*10**e,y=Y(v).toFixed(1);o+=`<line x1="${L}" x2="${L+ps}" y1="${y}" y2="${y}" stroke="${m===1?'#cfd5e3':'#eef0f5'}"/>`}
+ let o=svgOpen(W,H,attrs);
+ if(c.title)o+=tx(L,28,c.title,{f:17,w:700,c:'#0b1f4b'});
+ o+=lg.o+`<defs><clipPath id="${idp}sb"><rect x="${L}" y="${T}" width="${ps}" height="${ps}"/></clipPath></defs>`;
+ for(let e=-1;e<1;e++)for(let m=1;m<10;m++){const x=X(m*10**e).toFixed(1);o+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ps}" stroke="${m===1?'#cfd5e3':'#eef0f5'}"/>`}
+ for(let e=0;e<3;e++)for(let m=1;m<10;m++){const y=Y(m*10**e).toFixed(1);o+=`<line x1="${L}" x2="${L+ps}" y1="${y}" y2="${y}" stroke="${m===1?'#cfd5e3':'#eef0f5'}"/>`}
  [0.1,1,10].forEach(v=>o+=tx(X(v),T+ps+16,fmt(v),{f:11,a:'middle'}));[1,10,100,1000].forEach(v=>o+=tx(L-6,Y(v)+4,fmt(v),{f:11,a:'end'}));
  o+=tx(L+ps/2,T+ps+36,lang==='zh'?'正規化摩擦比 Fr (%)':'Normalised friction ratio Fr (%)',{f:12,a:'middle'});
  o+=tx(18,T+ps/2,lang==='zh'?'正規化錐尖阻力 Qtn':'Normalised cone resistance Qtn',{f:12,a:'middle',r:-90});
- o+=`<g clip-path="url(#sbc)">`;
- const [z0,z1]=depthRange(vis);
- vis.forEach(s=>{const r=s.res;
-  const idx=[];for(let i=0;i<r.z.length;i++)if(r.z[i]>=z0&&r.z[i]<=z1&&r.Qtn[i]>0&&r.Fr[i]>0)idx.push(i);
-  const st=Math.max(1,Math.ceil(idx.length/S.ptsMax));
-  let d='';for(let j=0;j<idx.length;j+=st){const i=idx[j];d+=`M${X(r.Fr[i]).toFixed(1)} ${Y(r.Qtn[i]).toFixed(1)}h0`}
+ o+=`<g clip-path="url(#${idp}sb)">`;
+ const [z0,z1]=dRange(vis,c.z0,c.z1);
+ vis.forEach(s=>{const r=s.res,idx=[];for(let i=0;i<r.z.length;i++)if(r.z[i]>=z0&&r.z[i]<=z1&&r.Qtn[i]>0&&r.Fr[i]>0)idx.push(i);
+  const st=Math.max(1,Math.ceil(idx.length/S.ptsMax));let d='';for(let j=0;j<idx.length;j+=st){const i=idx[j];d+=`M${X(r.Fr[i]).toFixed(1)} ${Y(r.Qtn[i]).toFixed(1)}h0`}
   o+=`<path d="${d}" stroke="${s.color}" stroke-width="4.5" stroke-linecap="round" opacity=".55" fill="none"/>`});
  const line=(pts,dash)=>`<path d="${pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('')}" fill="none" stroke="#1d2440" stroke-width="1.4"${dash?' stroke-dasharray="4 3"':''}/>`;
- [1.31,2.05,2.6,2.95,3.6].forEach(ic=>{const p=[];for(let x=-1;x<=1.0001;x+=0.01){const dx=x+1.22;if(dx>ic)break;const y=3.47-Math.sqrt(ic*ic-dx*dx);p.push([X(10**x),Y(10**y)])}if(p.length>1)o+=line(p)});
+ [1.31,2.05,2.6,2.95,3.6].forEach(ic=>{const p=[];for(let x=-1;x<=1.0001;x+=0.01){const dx=x+1.22;if(dx>ic)break;p.push([X(10**x),Y(10**(3.47-Math.sqrt(ic*ic-dx*dx)))])}if(p.length>1)o+=line(p)});
  {const p=[];for(let f=0.1;f<=3;f+=0.02)p.push([X(f),Y(12*Math.exp(-1.4*f))]);o+=line(p)}
  {const p=[];for(let f=1.5;f<=10;f+=0.05){const d=0.005*(f-1)-0.0003*(f-1)**2-0.002;if(d>0&&1/d<=1200)p.push([X(f),Y(1/d)])}o+=line(p,1);
   const d=0.005*3.5-0.0003*3.5**2-0.002;o+=line([[X(4.5),Y(1/d)],[X(4.5),Y(1000)]],1)}
  o+='</g>';
- const lab=[[1,0.2,3],[2,5,1.8],[3,3,6],[4,1.5,12],[5,0.9,30],[6,0.5,100],[7,0.2,600],[8,2.5,500],[9,7,300]];
- lab.forEach(([z,f,q])=>{o+=`<circle cx="${X(f).toFixed(1)}" cy="${Y(q).toFixed(1)}" r="9" fill="#fff" stroke="${ZONES[z].c}" stroke-width="2"/>`+tx(X(f),Y(q)+4,String(z),{f:11,w:700,a:'middle'})});
+ [[1,0.2,3],[2,5,1.8],[3,3,6],[4,1.5,12],[5,0.9,30],[6,0.5,100],[7,0.2,600],[8,2.5,500],[9,7,300]].forEach(([z,f,q])=>{o+=`<circle cx="${X(f).toFixed(1)}" cy="${Y(q).toFixed(1)}" r="9" fill="#fff" stroke="${ZONES[z].c}" stroke-width="2"/>`+tx(X(f),Y(q)+4,String(z),{f:11,w:700,a:'middle'})});
  o+=`<rect x="${L}" y="${T}" width="${ps}" height="${ps}" fill="none" stroke="#1d2440"/>`;
  o+=side?zoneSVG(L+ps+30,T+10,200,true).o:zoneSVG(L,T+ps+62,W-L-R,false).o;
- box.innerHTML=o+'</svg>';
+ return o+'</svg>';
+}
+const sumScale=g=>Math.max(860,g.aw*0.8)/g.aw;
+const sumPer=h=>Math.max(1,Math.floor((h-70)/26));
+function renderSum(c,W,H,part,attrs){
+ const per=sumPer(H),list=c.snd.slice(part*per,(part+1)*per);
+ const cols=[[t('sNo'),0.06,'middle'],[t('sSnd'),0.17,'start'],[t('sRange'),0.15,'end'],[t('sN'),0.09,'end'],['GWL (m)',0.09,'end'],['a',0.07,'end'],[t('sQt'),0.12,'end'],[t('sZone'),0.25,'start']];
+ const x0=10,w=W-20;let x=x0;const xs=cols.map(c=>{const a=x;x+=c[1]*w;return a});
+ let o=svgOpen(W,H,attrs);
+ o+=`<rect x="${x0}" y="10" width="${w}" height="30" fill="#0b1f4b"/>`;
+ cols.forEach((cl,i)=>{const cw=cl[1]*w,tx0=cl[2]==='start'?xs[i]+8:cl[2]==='end'?xs[i]+cw-8:xs[i]+cw/2;o+=tx(tx0,30,cl[0],{f:12,w:600,a:cl[2],c:'#fff'})});
+ list.forEach((s,j)=>{const r=s.res,y=40+j*26,zz=domZone(r),num=part*per+j+1;
+  if(j%2)o+=`<rect x="${x0}" y="${y}" width="${w}" height="26" fill="#f3f5fa"/>`;
+  const qmax=Math.max(...r.qt.filter(fin))/1000;
+  const vals=[String(num),s.name,`${r.z[0].toFixed(2)} – ${r.z[r.z.length-1].toFixed(2)}`,String(r.z.length),(+s.gwl).toFixed(2),(+s.a).toFixed(2),qmax.toFixed(2),zz?zz+'  '+zn(zz):'–'];
+  vals.forEach((v,i)=>{const cw=cols[i][1]*w,al=cols[i][2];let xx=al==='start'?xs[i]+8:al==='end'?xs[i]+cw-8:xs[i]+cw/2;
+   if(i===1)o+=`<rect x="${xs[i]+8}" y="${y+9}" width="10" height="10" fill="${s.color}"/>`,xx+=16;
+   if(i===7&&zz)o+=`<rect x="${xs[i]+8}" y="${y+8}" width="12" height="12" fill="${ZONES[zz].c}" stroke="#0003"/>`,xx+=18;
+   o+=tx(xx,y+18,wrapT(v,cw-(i===1||i===7?30:14),12,1)[0]||'',{f:12,a:al})});
+ });
+ const yb=40+list.length*26;
+ o+=`<rect x="${x0}" y="10" width="${w}" height="${yb-10}" fill="none" stroke="#1d2440"/>`;
+ xs.slice(1).forEach(xx=>o+=`<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="10" y2="${yb}" stroke="#cfd5e3"/>`);
+ o+=tx(x0,yb+20,t('sNote')+' γ: '+(S.gamMode==='auto'?'Robertson & Cabal (2010)':S.gamConst+' kN/m³')+' · Nkt = '+S.Nkt,{f:11,c:'#56607e'});
+ return o+'</svg>';
 }
 
-/* ---------- results table ---------- */
+/* ---------- on-screen views ---------- */
+const viewCfg=()=>({snd:visS(),tracks:S.tracks,z0:S.z0,z1:S.z1,axes:S.axes,qtLog:S.qtLog,title:S.title});
+function welcome(){return `<div class="welcome"><div class="dz" data-act="import" role="button" tabindex="0"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v4h16v-4"/></svg><h2>${t('wTitle')}</h2><p>${t('wSub')}</p></div>
+ <div class="btns"><button data-act="open">${t('wOpen')}</button><button data-act="paste">${t('wPaste')}</button><button data-act="demo">${t('wDemo')}</button><button data-act="tpl">${t('wTpl')}</button></div></div>`}
+function drawProf(){
+ const box=$('#prof'),W0=box.clientWidth;if(!W0)return;
+ const c=viewCfg(),keys=c.tracks.filter(k=>TR[k]);
+ if(!c.snd.length){box.innerHTML=`<div class="empty" style="padding:60px;text-align:center;color:#56607e">${t('noVis')}</div>`;return}
+ if(!keys.length){box.innerHTML=`<div style="padding:60px;text-align:center;color:#56607e">${t('noTrack')}</div>`;return}
+ box.innerHTML=renderProf(c,Math.max(W0,profNeed(keys.length)+keys.length*14),Math.max(360,+S.height||760),'v');
+}
+function drawSBT(){
+ const box=$('#sbtFig'),W=box.clientWidth;if(!W)return;
+ const c=viewCfg();c.title=S.title||t('sbtTitle');
+ if(!c.snd.length){box.innerHTML=`<div style="padding:60px;text-align:center;color:#56607e">${t('noVis')}</div>`;return}
+ box.innerHTML=renderSBT(c,W,Infinity,'s');
+}
 const COLS=[['z','z','m',2],['qt','qt','MPa',3,v=>v/1000],['fs','fs','kPa',1],['u2','u2','kPa',1],['u0','u0','kPa',1],['Rf','Rf','%',2],['gam','γ','kN/m³',1],['sv','σv0','kPa',1],['svp',"σ'v0",'kPa',1],['Qt1','Qt1','',1],['Fr','Fr','%',2],['Bq','Bq','',3],['Qtn','Qtn','',1],['Ic','Ic','',2],['zone','SBTn','',0],['Su','Su','kPa',1],['OCR','OCR','',2],['phi',"φ'",'°',1],['Dr','Dr','%',0],['N60','N60','',1],['Vs','Vs','m/s',0],['M','M','MPa',2,v=>v/1000]];
 function drawTab(){
- const sel=$('#tS'),cur=sel.value;
+ const sel=$('#tS');
  sel.innerHTML=SND.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
- if(SND.some(s=>String(s.id)===cur))sel.value=cur;
+ if(selId!=null)sel.value=String(selId);
  const s=SND.find(x=>String(x.id)===sel.value);
- if(!s){$('#rtab').innerHTML=`<tr><td class="empty">${t('empty')}</td></tr>`;$('#tabNote').textContent='';return}
+ if(!s){$('#rtab').innerHTML='';$('#tabNote').textContent='';return}
  const r=s.res,n=Math.min(r.z.length,600);
  let h='<thead><tr>'+COLS.map(c=>`<th>${c[1]}${c[2]?'<br><small>'+c[2]+'</small>':''}</th>`).join('')+'</tr></thead><tbody>';
  for(let i=0;i<n;i++)h+='<tr>'+COLS.map(c=>{let v=r[c[0]][i];if(c[4]&&fin(v))v=c[4](v);
@@ -672,44 +893,170 @@ function drawTab(){
  $('#tabNote').textContent=r.z.length>n?t('rowsShown',{n,m:r.z.length}):'';
 }
 function csvOf(list){
- const hd=['Sounding',...COLS.map(c=>c[1]+(c[2]?' ('+c[2]+')':''))];
  const q=v=>/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
- let out=hd.map(q).join(',')+'\n';
+ let out=['Sounding',...COLS.map(c=>c[1]+(c[2]?' ('+c[2]+')':''))].map(q).join(',')+'\n';
  list.forEach(s=>{const r=s.res;for(let i=0;i<r.z.length;i++)out+=[q(s.name),...COLS.map(c=>{let v=r[c[0]][i];if(c[4]&&fin(v))v=c[4](v);return fin(v)?(+v.toFixed(Math.max(c[3],3))).toString():''})].join(',')+'\n'});
  return out;
 }
 
-/* ---------- sidebar & controls ---------- */
-function drawList(){
- $('#slist').innerHTML=SND.length?SND.map(s=>{const r=s.res;return `<div class="snd" data-id="${s.id}">
-  <div class="top"><input type="checkbox" data-k="vis"${s.vis?' checked':''} aria-label="show"><input type="color" data-k="color" value="${s.color}" aria-label="colour"><input type="text" data-k="name" value="${esc(s.name)}" aria-label="${t('name')}"><button class="del" data-del="${s.id}" aria-label="${t('del')}">✕</button></div>
-  <div class="meta">${r.z.length} ${t('pts')} · ${r.z[0].toFixed(2)}–${r.z[r.z.length-1].toFixed(2)} m${isDemo?' · '+t('demo'):''}</div>
-  <div class="g2"><label><span class="lab" style="margin:0">GWL (m)</span><input type="number" step="0.1" data-k="gwl" value="${s.gwl}"></label><label><span class="lab" style="margin:0">a</span><input type="number" step="0.01" data-k="a" value="${s.a}"></label></div></div>`}).join(''):`<p class="note">${t('empty')}</p>`;
+/* ---------- report ---------- */
+function geom(){const [a,b]=PAGE[REP.page.size]||PAGE.A3;const [Wm,Hm]=REP.page.orient==='P'?[b,a]:[a,b];
+ const W=Wm*K,H=Hm*K,m=10*K,tbh=30*K,pad=4*K,nh=String(REP.tb.notes||'').trim()?9*K:0;
+ return {Wm,Hm,W,H,m,tbh,pad,nh,ax:m+pad,ay:m+pad,aw:W-2*m-2*pad,ah:H-2*m-tbh-2*pad-nh}}
+function newItem(type,ids,extra){return {id:iid++,type,on:true,title:'',ids,tracks:[...S.tracks],z0:S.z0,z1:S.z1,qtLog:S.qtLog,axes:JSON.parse(JSON.stringify(S.axes)),...(extra||{})}}
+function quickAdd(k){
+ const all=(visS().length?visS():SND).map(s=>s.id);if(!all.length)return;
+ if(k==='prof-all')REP.items.push(newItem('prof',all));
+ else if(k==='sbt-all')REP.items.push(newItem('sbt',all));
+ else if(k==='sum')REP.items.push(newItem('sum',SND.map(s=>s.id)));
+ else if(k==='prof-each')all.forEach(id=>REP.items.push(newItem('prof',[id])));
+ else if(k==='sbt-each')all.forEach(id=>REP.items.push(newItem('sbt',[id])));
+ REP.sel=REP.items.length-1;const P=pagesOf();REP.pg=Math.max(0,P.length-1);
 }
-function drawChips(){
- $('#chips').innerHTML=Object.keys(TR).map(k=>`<label class="chip"><input type="checkbox" data-tr="${k}"${S.tracks.includes(k)?' checked':''}>${esc(tn(k))}</label>`).join('');
- $('#axt').innerHTML=`<tr><th></th><th>${t('min')}</th><th>${t('max')}</th></tr>`+S.tracks.filter(k=>!TR[k].sp).map(k=>{const a=S.axes[k]||{};return `<tr><td>${esc(tn(k))} (${TR[k].u})</td><td><input type="number" data-ax="${k}" data-m="min" value="${a.min??''}" placeholder="${t('auto')}"></td><td><input type="number" data-ax="${k}" data-m="max" value="${a.max??''}" placeholder="${t('auto')}"></td></tr>`}).join('');
+function seedReport(){if(!REP.items.length&&SND.length&&!REP.seeded){quickAdd('prof-all');quickAdd('sbt-all');quickAdd('sum');REP.seeded=true;REP.sel=0;REP.pg=0;persist()}}
+function pagesOf(){const g=geom(),out=[];
+ REP.items.forEach((it,ii)=>{if(!it.on)return;const snd=bySnd(it.ids);
+  const n=it.type==='sum'?Math.max(1,Math.ceil(snd.length/sumPer(g.ah*sumScale(g)))):1;for(let p=0;p<n;p++)out.push({it,ii,part:p,parts:n})});return out}
+function autoTitle(it){
+ const names=bySnd(it.ids).map(s=>s.name),nm=names.length>4?names.slice(0,3).join(', ')+` … (${names.length})`:names.join(', '),zh=lang==='zh';
+ if(it.type==='prof')return (names.length>1?(zh?'CPT 疊加剖面圖':'CPT overlay profiles'):(zh?'CPT 剖面圖':'CPT profiles'))+(nm?' – '+nm:'');
+ if(it.type==='sbt')return (zh?'SBTn 分類圖':'SBTn chart')+(nm?' – '+nm:'');
+ return zh?'CPT 數據摘要':'CPT data summary';
 }
-let tab='prof';
-function renderAll(){drawList();if(tab==='prof')drawProf();else if(tab==='sbt')drawSBT();else if(tab==='tab')drawTab();$('#demoNote').hidden=!isDemo}
-function applyLang(){
- document.body.classList.toggle('en',lang==='en');document.documentElement.lang=lang==='zh'?'zh-Hant':'en';
- document.title=lang==='zh'?'CPT 分析及疊加繪圖工具':'CPT interpretation & overlay plots';
- $('#bLang').textContent=lang==='zh'?'English':'中文';
- $$('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));drawChips();renderAll();
+const itTitle=(it,pg)=>(it.title||autoTitle(it))+(pg&&pg.parts>1?` (${pg.part+1}/${pg.parts})`:'');
+const figNo=i=>(REP.tb.figPre||'')+((parseInt(REP.tb.figStart,10)||0)+i);
+function tbSVG(g,i,N,title){
+ const tb=REP.tb,mm=K,x0=g.m,y0=g.H-g.m-g.tbh,w=g.W-2*g.m,h=g.tbh,fr=[0.22,0.25,0.24,0.29];
+ const xs=[x0];fr.forEach(f=>xs.push(xs[xs.length-1]+f*w));
+ const lab=(x,y,k)=>tx(x,y,tl(k),{f:2.1*mm,c:'#5a6170'});
+ let o=`<g fill="none" stroke="#111" stroke-width="${(0.3*mm).toFixed(2)}">`;
+ o+=`<line x1="${x0}" x2="${x0+w}" y1="${y0}" y2="${y0}" stroke-width="${(0.5*mm).toFixed(2)}"/>`;
+ [1,2,3].forEach(j=>o+=`<line x1="${xs[j].toFixed(1)}" x2="${xs[j].toFixed(1)}" y1="${y0}" y2="${y0+h}"/>`);
+ const ys=y0+h*0.56;o+=`<line x1="${xs[1].toFixed(1)}" x2="${xs[2].toFixed(1)}" y1="${ys.toFixed(1)}" y2="${ys.toFixed(1)}"/>`;
+ const cw=(xs[4]-xs[3])/4,ch=h/2;o+=`<line x1="${xs[3].toFixed(1)}" x2="${xs[4].toFixed(1)}" y1="${(y0+ch).toFixed(1)}" y2="${(y0+ch).toFixed(1)}"/>`;
+ [1,2,3].forEach(j=>o+=`<line x1="${(xs[3]+j*cw).toFixed(1)}" x2="${(xs[3]+j*cw).toFixed(1)}" y1="${y0}" y2="${y0+h}"/>`);
+ o+='</g>';
+ // company
+ let cx=xs[0]+3*mm;const cwid=xs[1]-xs[0]-6*mm;
+ if(tb.logo&&tb.lw&&tb.lh){const lh=h-6*mm,lw=Math.min(32*mm,cwid*0.45,lh*tb.lw/tb.lh),lh2=lw*tb.lh/tb.lw;
+  o+=`<image href="${tb.logo}" x="${cx.toFixed(1)}" y="${(y0+(h-lh2)/2).toFixed(1)}" width="${lw.toFixed(1)}" height="${lh2.toFixed(1)}" preserveAspectRatio="xMidYMid meet"/>`;cx+=lw+3*mm}
+ const tw2=xs[1]-3*mm-cx;
+ if(tb.company||tb.sub){const nl=wrapT(tb.company,tw2,3.6*mm,2),sl=wrapT(tb.sub,tw2,2.3*mm,3);
+  const tot=nl.length*4.4*mm+sl.length*3*mm;let yy=y0+(h-tot)/2+3.4*mm;
+  nl.forEach(l=>{o+=tx(cx,yy,l,{f:3.6*mm,w:700,c:'#0b1f4b'});yy+=4.4*mm});yy+=0.6*mm;
+  sl.forEach(l=>{o+=tx(cx,yy,l,{f:2.3*mm,c:'#333'});yy+=3*mm})}
+ else if(!tb.logo)o+=lab(cx,y0+4*mm,'lCompany');
+ // project / client
+ o+=lab(xs[1]+2*mm,y0+3.6*mm,'lProject');
+ wrapT(tb.project,xs[2]-xs[1]-4*mm,3.2*mm,2).forEach((l,j)=>o+=tx(xs[1]+2*mm,y0+8.6*mm+j*4*mm,l,{f:3.2*mm,w:700}));
+ o+=lab(xs[1]+2*mm,ys+3.6*mm,'lClient');
+ wrapT(tb.client,xs[2]-xs[1]-4*mm,3*mm,2).forEach((l,j)=>o+=tx(xs[1]+2*mm,ys+8.2*mm+j*3.7*mm,l,{f:3*mm}));
+ // title
+ o+=lab(xs[2]+2*mm,y0+3.6*mm,'lTitle');
+ wrapT(title,xs[3]-xs[2]-4*mm,3.6*mm,3).forEach((l,j)=>o+=tx(xs[2]+2*mm,y0+8.8*mm+j*4.5*mm,l,{f:3.6*mm,w:700,c:'#0b1f4b'}));
+ o+=tx(xs[2]+2*mm,y0+h-2.4*mm,tl('lScale')+':  '+(tb.scale||'–'),{f:2.4*mm,c:'#333'});
+ // grid cells
+ const cells=[['lDrawn',tb.drawn],['lChecked',tb.checked],['lApproved',tb.approved],['lDate',tb.date],['lJob',tb.job],['lFig',figNo(i)],['lRev',tb.rev],['lSheet',`${i+1} / ${N}`]];
+ cells.forEach(([k,v],j)=>{const cx2=xs[3]+(j%4)*cw,cy=y0+Math.floor(j/4)*ch;
+  o+=tx(cx2+1.5*mm,cy+3.4*mm,tl(k),{f:1.9*mm,c:'#5a6170'});
+  o+=tx(cx2+cw/2,cy+ch-2.6*mm,wrapT(v||'–',cw-3*mm,3*mm,1)[0]||'–',{f:3*mm,w:600,a:'middle'})});
+ return o;
 }
-function syncInputs(){
- $('#pGm').value=S.gamMode;$('#pGc').value=S.gamConst;$('#pNkt').value=S.Nkt;$('#pKo').value=S.kOCR;$('#pPts').value=S.ptsMax;
- $('#pGwl').value=S.defGwl;$('#pA').value=S.defA;$('#pTitle').value=S.title;$('#pTitle2').value=S.title;
- $('#pZ0').value=S.z0;$('#pZ1').value=S.z1;$('#pH').value=S.height;$('#pLog').checked=S.qtLog;$('#pGc').disabled=S.gamMode==='auto';
+function pageSVG(i,P,pxW){
+ const g=geom(),pg=P[i],it=pg.it,N=P.length;
+ const ow=pxW||g.W,oh=pxW?Math.round(pxW*g.H/g.W):g.H;
+ let o=`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(ow)}" height="${Math.round(oh)}" viewBox="0 0 ${g.W.toFixed(1)} ${g.H.toFixed(1)}" font-family="${FONT}"><rect width="${g.W.toFixed(1)}" height="${g.H.toFixed(1)}" fill="#fff"/>`;
+ const snd=bySnd(it.ids),at=`x="${g.ax.toFixed(1)}" y="${g.ay.toFixed(1)}" width="${g.aw.toFixed(1)}" height="${g.ah.toFixed(1)}"`,idp='p'+i+'_';
+ if(!snd.length)o+=tx(g.W/2,g.ay+g.ah/2,t('noData2'),{f:16,a:'middle',c:'#888'});
+ else if(it.type==='prof'){const keys=it.tracks.filter(k=>TR[k]);if(keys.length){const s=Math.max(profNeed(keys.length),g.aw*0.8)/g.aw;o+=renderProf({...it,snd,title:''},g.aw*s,g.ah*s,idp,at)}}
+ else if(it.type==='sbt'){const s=Math.max(600,g.aw*0.8)/g.aw;o+=renderSBT({...it,snd,title:''},g.aw*s,g.ah*s,idp,at)}
+ else{const s=sumScale(g);o+=renderSum({snd},g.aw*s,g.ah*s,pg.part,at)}
+ if(g.nh)wrapT(tl('lNotes')+':  '+REP.tb.notes,g.aw,2.6*K,2).forEach((l,j)=>o+=tx(g.ax,g.ay+g.ah+g.pad+3*K+j*3.4*K,l,{f:2.6*K,c:'#333'}));
+ o+=`<rect x="${g.m.toFixed(1)}" y="${g.m.toFixed(1)}" width="${(g.W-2*g.m).toFixed(1)}" height="${(g.H-2*g.m).toFixed(1)}" fill="none" stroke="#111" stroke-width="${(0.5*K).toFixed(2)}"/>`;
+ o+=tbSVG(g,i,N,itTitle(it,pg));
+ return o+'</svg>';
+}
+function drawRep(){
+ seedReport();
+ const L=$('#items');
+ L.innerHTML=REP.items.length?REP.items.map((it,i)=>{const nm=bySnd(it.ids).map(s=>s.name).join(', ');return `<li data-ii="${i}" aria-selected="${i===REP.sel}">
+  <input type="checkbox" data-ion="${i}"${it.on?' checked':''} aria-label="export"><span class="ty">${it.type==='prof'?t('typProf'):it.type==='sbt'?'SBTn':t('typSum')}</span>
+  <span class="it"><b>${esc(itTitle(it))}</b><small>${esc(nm||'–')}</small></span>
+  <button class="ib" data-iup="${i}" aria-label="up">↑</button><button class="ib" data-idn="${i}" aria-label="down">↓</button><button class="ib" data-idel="${i}" aria-label="delete">✕</button></li>`}).join(''):`<li style="cursor:default"><span class="it"><small>${t('noPages')}</small></span></li>`;
+ drawIed();drawPage();
+}
+function drawIed(){
+ const it=REP.items[REP.sel],box=$('#ied');
+ if(!it){box.innerHTML=`<h2>${t('ied')}</h2><p class="note">${t('noItem')}</p>`;return}
+ box.innerHTML=`<h2>${t('ied')}</h2>
+ <label><span class="lab">${t('iTitle')}</span><input type="text" data-e="title" value="${esc(it.title)}" placeholder="${esc(autoTitle(it))}"></label>
+ <label><span class="lab">${t('iType')}</span><select data-e="type"><option value="prof"${it.type==='prof'?' selected':''}>${t('typProf')}</option><option value="sbt"${it.type==='sbt'?' selected':''}>${t('typSbt')}</option><option value="sum"${it.type==='sum'?' selected':''}>${t('typSum')}</option></select></label>
+ <p class="lab">${t('iSnd')}</p><div class="chips">${SND.map(s=>`<label class="chip"><input type="checkbox" data-es="${s.id}"${it.ids.includes(s.id)?' checked':''}><i style="width:10px;height:10px;border-radius:2px;background:${s.color}"></i>${esc(s.name)}</label>`).join('')}</div>
+ ${it.type!=='sum'?`<div class="g2"><label><span class="lab">${t('zmin')}</span><input type="number" step="0.5" data-e="z0" value="${esc(it.z0)}" placeholder="0"></label><label><span class="lab">${t('zmax')}</span><input type="number" step="0.5" data-e="z1" value="${esc(it.z1)}" placeholder="${t('auto')}"></label></div>`:''}
+ ${it.type==='prof'?`<p class="lab">${t('iTracks')}</p><div class="chips">${Object.keys(TR).map(k=>`<label class="chip"><input type="checkbox" data-et="${k}"${it.tracks.includes(k)?' checked':''}>${esc(tn(k))}</label>`).join('')}</div><label class="chip"><input type="checkbox" data-e="qtLog"${it.qtLog?' checked':''}>${t('qlog')}</label>`:''}`;
+}
+let pgT=0;
+function drawPage(){
+ const P=pagesOf();if(REP.pg>=P.length)REP.pg=Math.max(0,P.length-1);
+ $('#pgN').textContent=P.length?t('page',{i:REP.pg+1,n:P.length}):'–';
+ $$('[data-act=pdf],[data-act=pgPng],[data-act=pgSvg]').forEach(b=>b.disabled=!P.length);
+ const box=$('#pg');
+ if(!P.length){box.innerHTML=`<div style="background:#fff;padding:60px 20px;text-align:center;color:#56607e">${t('noPages')}</div>`;return}
+ box.innerHTML=pageSVG(REP.pg,P);
+}
+function syncTbForm(){$$('[data-tb]').forEach(e=>{if(document.activeElement!==e)e.value=REP.tb[e.dataset.tb]??''});$$('[data-pg]').forEach(e=>e.value=REP.page[e.dataset.pg]);
+ const im=$('#logoImg');im.hidden=!REP.tb.logo;if(REP.tb.logo)im.src=REP.tb.logo;$('#logoDel').hidden=!REP.tb.logo}
+
+/* ---------- raster & PDF ---------- */
+function rasterPage(i,P,dpi){return new Promise((ok,no)=>{
+ const g=geom(),pw=Math.round(g.Wm/25.4*dpi),ph=Math.round(g.Hm/25.4*dpi);
+ const url=URL.createObjectURL(new Blob([pageSVG(i,P,pw)],{type:'image/svg+xml'})),img=new Image();
+ img.onload=()=>{try{const c=document.createElement('canvas');c.width=pw;c.height=ph;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,pw,ph);x.drawImage(img,0,0,pw,ph);URL.revokeObjectURL(url);ok({c,g,pw,ph})}catch(e){no(e)}};
+ img.onerror=()=>{URL.revokeObjectURL(url);no(new Error('render'))};img.src=url})}
+async function deflate(u8){const s=new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'));return new Uint8Array(await new Response(s).arrayBuffer())}
+const utf16=s=>'FEFF'+[...String(s)].map(ch=>{let h='';for(let k=0;k<ch.length;k++)h+=ch.charCodeAt(k).toString(16).padStart(4,'0');return h}).join('').toUpperCase();
+function buildPDF(pgs,title){
+ const enc=new TextEncoder(),parts=[],xref=[];let off=0;
+ const add=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);off+=b.length};
+ const obj=(n,s)=>{xref[n]=off;add(`${n} 0 obj\n${s}\nendobj\n`)};
+ const sobj=(n,dict,data)=>{xref[n]=off;add(`${n} 0 obj\n<<${dict} /Length ${data.length} >>\nstream\n`);add(data);add('\nendstream\nendobj\n')};
+ add('%PDF-1.4\n');add(new Uint8Array([37,226,227,207,211,10]));
+ const N=pgs.length,d=new Date(),ds=d.getFullYear()+[d.getMonth()+1,d.getDate(),d.getHours(),d.getMinutes(),d.getSeconds()].map(v=>String(v).padStart(2,'0')).join('');
+ obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+ obj(2,`<< /Type /Pages /Kids [${pgs.map((_,i)=>`${4+i*3} 0 R`).join(' ')}] /Count ${N} >>`);
+ obj(3,`<< /Producer (CPT Workbench) /Title <${utf16(title)}> /CreationDate (D:${ds}) >>`);
+ pgs.forEach((p,i)=>{const n=4+i*3,w=p.wPt.toFixed(2),h=p.hPt.toFixed(2);
+  obj(n,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 ${n+2} 0 R >> >> /Contents ${n+1} 0 R >>`);
+  sobj(n+1,'',enc.encode(`q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`));
+  sobj(n+2,` /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /${p.filter}`,p.data)});
+ const xo=off,tot=4+N*3;let x=`xref\n0 ${tot}\n0000000000 65535 f \n`;
+ for(let i=1;i<tot;i++)x+=String(xref[i]).padStart(10,'0')+' 00000 n \n';
+ add(x+`trailer\n<< /Size ${tot} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xo}\n%%EOF\n`);
+ return new Blob(parts,{type:'application/pdf'});
+}
+let busy=false;
+async function exportPDF(){
+ const P=pagesOf();if(!P.length||busy)return;busy=true;
+ const dpi=+REP.page.dpi||200,useZ=typeof CompressionStream==='function';
+ mbox.innerHTML=`<h3>${t('pdfGen')}</h3><p id="pgp"></p><div class="prog"><i id="pgb"></i></div>`;modal.classList.add('on');
+ try{
+  const pgs=[];
+  for(let i=0;i<P.length;i++){
+   $('#pgp').textContent=t('pdfPage',{i:i+1,n:P.length});$('#pgb').style.width=(i/P.length*100)+'%';
+   await new Promise(r=>setTimeout(r,20));
+   const {c,g,pw,ph}=await rasterPage(i,P,dpi);let data,filter;
+   if(useZ){const id=c.getContext('2d').getImageData(0,0,pw,ph).data,rgb=new Uint8Array(pw*ph*3);for(let a=0,b=0;a<id.length;a+=4){rgb[b++]=id[a];rgb[b++]=id[a+1];rgb[b++]=id[a+2]}data=await deflate(rgb);filter='FlateDecode'}
+   else{data=new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/jpeg',0.95))).arrayBuffer());filter='DCTDecode'}
+   pgs.push({w:pw,h:ph,wPt:g.Wm/25.4*72,hPt:g.Hm/25.4*72,data,filter});c.width=c.height=0;
+  }
+  $('#pgb').style.width='100%';
+  const title=REP.tb.project||'CPT report',blob=buildPDF(pgs,title);closeModal();
+  await saveFile((safe(REP.tb.project)||'CPT_report')+'_'+(REP.tb.date||today())+'.pdf',blob);
+ }catch(e){closeModal();toast(t('saveFail')+': '+(e.message||e))}
+ busy=false;
 }
 
-let tT=0;
-function toast(msg,undo){const el=$('#toast');$('#tmsg').textContent=msg;$$('button',el).forEach(b=>b.remove());
- if(undo){const b=document.createElement('button');b.textContent=t('undo');b.onclick=()=>{undo();el.style.display='none'};el.appendChild(b)}
- el.style.display='flex';clearTimeout(tT);tT=setTimeout(()=>el.style.display='none',undo?6000:3200)}
-
-/* ---------- export ---------- */
+/* ---------- save helper ---------- */
 let dlP=null;
 try{if(window.claude&&typeof window.claude.use==='function')dlP=window.claude.use('downloads').catch(()=>null)}catch(e){}
 async function saveFile(name,data){
@@ -717,57 +1064,157 @@ async function saveFile(name,data){
  if(dl){try{const r=await dl.save({filename:name,data});if(r&&r.status==='saved')toast(t('saved')+': '+name)}catch(e){toast(e&&e.code==='declined'?t('declined'):t('saveFail')+(e&&e.message?': '+e.message:''))}return}
  const blob=data instanceof Blob?data:new Blob([data],{type:'application/octet-stream'});
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
- setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast(t('saved')+': '+name);
+ setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);toast(t('saved')+': '+name);
 }
-const fname=b=>(S.title||'CPT').replace(/[\\/:*?"<>|]+/g,'_').slice(0,60)+'_'+b;
-function svgText(id){const s=$('#'+id+' svg');return s?'<?xml version="1.0" encoding="UTF-8"?>\n'+s.outerHTML:null}
-function svgPNG(id){return new Promise((ok,no)=>{const s=$('#'+id+' svg');if(!s)return no(new Error(t('empty')));
- const w=+s.getAttribute('width'),h=+s.getAttribute('height'),img=new Image();
- img.onload=()=>{const c=document.createElement('canvas');c.width=w*2;c.height=h*2;const g=c.getContext('2d');g.scale(2,2);g.drawImage(img,0,0);c.toBlob(b=>b?ok(b):no(new Error('png')),'image/png')};
- img.onerror=()=>no(new Error('png'));img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s.outerHTML)})}
+const fname=b=>(safe(S.title||REP.tb.project)||'CPT')+'_'+b;
+function svgOf(sel){const s=$(sel+' svg');return s?'<?xml version="1.0" encoding="UTF-8"?>\n'+s.outerHTML:null}
+function pngOf(svg,w,h,scale){return new Promise((ok,no)=>{const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'})),img=new Image();
+ img.onload=()=>{const c=document.createElement('canvas');c.width=w*scale;c.height=h*scale;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(b=>b?ok(b):no(new Error('png')),'image/png')};
+ img.onerror=()=>{URL.revokeObjectURL(url);no(new Error('png'))};img.src=url})}
 async function doExport(kind){
  try{
-  if(kind==='prof-svg'){const x=svgText('prof');if(x)await saveFile(fname('profiles.svg'),x)}
-  else if(kind==='sbt-svg'){const x=svgText('sbtFig');if(x)await saveFile(fname('SBTn.svg'),x)}
-  else if(kind==='prof-png')await saveFile(fname('profiles.png'),await svgPNG('prof'));
-  else if(kind==='sbt-png')await saveFile(fname('SBTn.png'),await svgPNG('sbtFig'));
-  else if(kind==='csv-one'){const s=SND.find(x=>String(x.id)===$('#tS').value);if(s)await saveFile(s.name.replace(/[\\/:*?"<>|]+/g,'_')+'_results.csv','﻿'+csvOf([s]))}
+  if(kind==='prof-svg'||kind==='sbt-svg'){const x=svgOf(kind==='prof-svg'?'#prof':'#sbtFig');if(x)await saveFile(fname(kind==='prof-svg'?'profiles.svg':'SBTn.svg'),x)}
+  else if(kind==='prof-png'||kind==='sbt-png'){const s=$((kind==='prof-png'?'#prof':'#sbtFig')+' svg');if(s)await saveFile(fname(kind==='prof-png'?'profiles.png':'SBTn.png'),await pngOf(s.outerHTML,+s.getAttribute('width'),+s.getAttribute('height'),2))}
+  else if(kind==='csv-one'){const s=SND.find(x=>String(x.id)===$('#tS').value);if(s)await saveFile(safe(s.name)+'_results.csv','﻿'+csvOf([s]))}
   else if(kind==='csv-all'){if(SND.length)await saveFile(fname('all_results.csv'),'﻿'+csvOf(SND))}
   else if(kind==='csv-copy'){const s=SND.find(x=>String(x.id)===$('#tS').value);if(s){await navigator.clipboard.writeText(csvOf([s]));toast(t('copied'))}}
- }catch(e){toast(t('saveFail')+': '+e.message)}
+ }catch(e){toast(t('saveFail')+': '+(e.message||e))}
+}
+async function pageExport(fmt){
+ const P=pagesOf();if(!P.length)return;const pg=P[REP.pg],nm=safe(figNo(REP.pg)+'_'+itTitle(pg.it,pg))||'sheet';
+ try{
+  if(fmt==='svg')await saveFile(nm+'.svg','<?xml version="1.0" encoding="UTF-8"?>\n'+pageSVG(REP.pg,P));
+  else{const {c}=await rasterPage(REP.pg,P,+REP.page.dpi||200);const b=await new Promise(r=>c.toBlob(r,'image/png'));await saveFile(nm+'.png',b)}
+ }catch(e){toast(t('saveFail')+': '+(e.message||e))}
 }
 
-/* ---------- events ---------- */
+/* ---------- side panel & controls ---------- */
+function drawList(){
+ const L=$('#slist');
+ L.innerHTML=SND.length?SND.map(s=>`<li data-id="${s.id}" aria-selected="${s.id===selId}"><input type="checkbox" data-vis="${s.id}"${s.vis?' checked':''} aria-label="show"><span class="dot" style="background:${s.color}"></span><span class="nm">${esc(s.name)}</span><span class="ct">${s.res.z.length}</span></li>`).join(''):`<li class="none">${t('wSub')}</li>`;
+ const s=SND.find(x=>x.id===selId),P=$('#sprop');
+ if(!s){P.innerHTML='';return}
+ const r=s.res;
+ P.innerHTML=`<div class="prop"><div class="row"><input type="color" data-k="color" value="${s.color}" aria-label="${t('color')}"><input type="text" data-k="name" value="${esc(s.name)}" aria-label="${t('name')}"></div>
+  <div class="note" style="margin-top:4px">${r.z.length} ${t('pts')} · ${r.z[0].toFixed(2)}–${r.z[r.z.length-1].toFixed(2)} m${s.src?' · '+esc(s.src):''}${isDemo?' · '+t('demo'):''}</div>
+  <div class="g2"><label><span class="lab">GWL (m)</span><input type="number" step="0.1" data-k="gwl" value="${s.gwl}"></label><label><span class="lab">a</span><input type="number" step="0.01" data-k="a" value="${s.a}"></label></div>
+  <button class="ib" style="margin-top:8px" data-del="${s.id}">${t('del')}</button></div>`;
+}
+function drawChips(){
+ $('#chips').innerHTML=Object.keys(TR).map(k=>`<label class="chip"><input type="checkbox" data-tr="${k}"${S.tracks.includes(k)?' checked':''}>${esc(tn(k))}</label>`).join('');
+ $('#axt').innerHTML=`<tr><th></th><th>${t('min')}</th><th>${t('max')}</th></tr>`+S.tracks.filter(k=>!TR[k].sp).map(k=>{const a=S.axes[k]||{};return `<tr><td>${esc(tn(k))} (${TR[k].u})</td><td><input type="number" data-ax="${k}" data-m="min" value="${esc(a.min??'')}" placeholder="${t('auto')}"></td><td><input type="number" data-ax="${k}" data-m="max" value="${esc(a.max??'')}" placeholder="${t('auto')}"></td></tr>`}).join('');
+}
+function status(){
+ const n=SND.reduce((a,s)=>a+s.res.z.length,0);
+ $('#stA').textContent=t('stSnd',{n:SND.length,m:n.toLocaleString()});
+ $('#stB').textContent=t('stPar',{g:S.gamMode==='auto'?t('auto'):S.gamConst+' kN/m³',k:S.Nkt,p:pagesOf().length});
+ const [c,m]=saveMsg.split('|');const el=$('#stC');el.textContent=m||'';el.className=c||'';
+ $('#projLbl').textContent=REP.tb.project||(lang==='zh'?'未命名專案':'Untitled project');
+}
+function renderAll(){
+ drawList();const empty=!SND.length;
+ ['profCtl','sbtCtl','tabCtl'].forEach(id=>$('#'+id).hidden=empty);$('#tabBody').hidden=empty;
+ if(empty){$('#prof').innerHTML=welcome();$('#sbtFig').innerHTML=welcome()}
+ if(!empty&&tab==='prof')drawProf();else if(!empty&&tab==='sbt')drawSBT();else if(!empty&&tab==='tab')drawTab();else if(tab==='rep'){syncTbForm();drawRep()}
+ $('#tabWel').innerHTML=empty?welcome():'';
+ $('#demoNote').hidden=!isDemo;status();
+}
+function applyLang(){
+ document.body.classList.toggle('en',lang==='en');document.documentElement.lang=lang==='zh'?'zh-Hant':'en';
+ $('#langLbl').textContent=lang==='zh'?'English':'中文';
+ $$('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));drawChips();renderAll();setInstall();
+}
+function syncInputs(){
+ $('#pGm').value=S.gamMode;$('#pGc').value=S.gamConst;$('#pNkt').value=S.Nkt;$('#pKo').value=S.kOCR;$('#pPts').value=S.ptsMax;
+ $('#pGwl').value=S.defGwl;$('#pA').value=S.defA;$('#pAuto').checked=S.autoImp;$('#pTitle').value=S.title;$('#pTitle2').value=S.title;
+ $('#pZ0').value=S.z0;$('#pZ1').value=S.z1;$('#pH').value=S.height;$('#pLog').checked=S.qtLog;$('#pGc').disabled=S.gamMode==='auto';
+}
+let tT=0;
+function toast(msg,act){const el=$('#toast');$('#tmsg').textContent=msg;$$('button',el).forEach(b=>b.remove());
+ if(act){const b=document.createElement('button');b.textContent=act.label;b.onclick=()=>{el.style.display='none';act.fn()};el.appendChild(b)}
+ el.style.display='flex';clearTimeout(tT);tT=setTimeout(()=>el.style.display='none',act?7000:3200)}
+function setTab(v){tab=v;$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===v));['prof','sbt','tab','rep','help'].forEach(k=>$('#v-'+k).hidden=k!==v);renderAll()}
+
+/* ---------- desktop install ---------- */
+let desk=null;
+function drawIcon(){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+ x.fillStyle='#0b1f4b';x.fillRect(0,0,256,256);x.fillStyle='#e0115f';x.beginPath();x.moveTo(70,40);x.lineTo(118,40);x.lineTo(118,170);x.lineTo(94,214);x.lineTo(70,170);x.closePath();x.fill();
+ x.strokeStyle='#fff';x.lineWidth=14;x.lineCap='round';x.beginPath();x.moveTo(160,40);x.bezierCurveTo(205,85,135,110,172,150);x.bezierCurveTo(205,185,150,200,175,222);x.stroke();return c.toDataURL('image/png')}
+async function setInstall(){
+ const b=$('#bInstall');if(!desk||!desk.install||desk.app){b.hidden=true;return}
+ try{const st=await desk.install.state();const open=st==='installed'&&desk.install.open;
+  b.hidden=!(st==='available'||open);$('#instLbl').textContent=open?t('instOpen'):t('inst');b.dataset.mode=open?'open':'req'}catch(e){b.hidden=true}
+}
+(async()=>{try{if(!(window.claude&&typeof window.claude.use==='function'))return;desk=await window.claude.use('desktop');if(!desk)return;
+ if(desk.app&&desk.app.dock)desk.app.dock.setIcon(drawIcon()).catch(()=>{});setInstall()}catch(e){}})();
+
+/* ---------- actions & events ---------- */
+const ACT={
+ new:newProject,open:()=>$('#file').click(),save:saveProject,import:()=>$('#file').click(),paste:openPaste,demo,
+ tpl:()=>saveFile('CPT_template.csv','Depth (m),qc (MPa),fs (kPa),u2 (kPa)\n0.10,1.25,12.0,0.0\n0.15,1.31,13.5,0.5\n0.20,1.40,14.1,0.8\n'),
+ lang:()=>{lang=lang==='zh'?'en':'zh';applyLang();persist()},
+ allon:()=>{SND.forEach(s=>s.vis=true);renderAll();persist()},alloff:()=>{SND.forEach(s=>s.vis=false);renderAll();persist()},
+ addrep:()=>{const ids=visS().map(s=>s.id);if(!ids.length)return;REP.seeded=true;REP.items.push(newItem(tab==='sbt'?'sbt':'prof',ids));REP.sel=REP.items.length-1;REP.pg=pagesOf().findIndex(p=>p.ii===REP.sel);persist();status();toast(t('added',{n:pagesOf().length}),{label:t('view'),fn:()=>setTab('rep')})},
+ report:()=>setTab('rep'),pdf:exportPDF,pgPng:()=>pageExport('png'),pgSvg:()=>pageExport('svg'),
+ pgPrev:()=>{if(REP.pg>0){REP.pg--;syncSel();drawRep()}},pgNext:()=>{if(REP.pg<pagesOf().length-1){REP.pg++;syncSel();drawRep()}},
+ logo:()=>$('#logoF').click(),logoDel:()=>{Object.assign(REP.tb,{logo:'',lw:0,lh:0});syncTbForm();drawPage();persist()},
+ install:async()=>{const b=$('#bInstall');try{const r=b.dataset.mode==='open'?await desk.install.open():await desk.install.request();if(r==='installed'||r==='opened')setInstall()}catch(e){toast(String(e.message||e))}}
+};
+function syncSel(){const P=pagesOf();if(P[REP.pg])REP.sel=P[REP.pg].ii}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(a&&!a.disabled&&ACT[a.dataset.act]){ACT[a.dataset.act]();return}
+ const q=e.target.closest('[data-qa]');if(q){if(!SND.length)return;quickAdd(q.dataset.qa);REP.seeded=true;drawRep();persist();status();return}
+ const ex=e.target.closest('[data-exp]');if(ex){doExport(ex.dataset.exp);return}});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&modal.classList.contains('on')&&!busy){pend=[];closeModal();return}
+ if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('dz')){e.preventDefault();ACT.import();return}
+ if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key.toLowerCase();
+ const map={o:'open',s:'save',i:'import',e:'pdf'};if(map[k]){e.preventDefault();if(k==='e'){setTab('rep');setTimeout(exportPDF,50)}else ACT[map[k]]()}});
 $('#file').onchange=e=>{handleFiles([...e.target.files]);e.target.value=''};
-['#bImport','#bImport2'].forEach(s=>$(s).onclick=()=>$('#file').click());
-$('#bPaste').onclick=openPaste;
-$('#bDemo').onclick=demo;
-$('#bTpl').onclick=()=>saveFile('CPT_template.csv','Depth (m),qc (MPa),fs (kPa),u2 (kPa)\n0.10,1.25,12.0,0.0\n0.15,1.31,13.5,0.5\n0.20,1.40,14.1,0.8\n');
-$('#bLang').onclick=()=>{lang=lang==='zh'?'en':'zh';applyLang();persist()};
-modal.addEventListener('click',e=>{if(e.target===modal&&!queue.length)closeModal()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.classList.contains('on')){queue=[];closeModal();renderAll()}});
-$$('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
- ['prof','sbt','tab','help'].forEach(v=>$('#v-'+v).hidden=v!==tab);renderAll()});
-$('#slist').addEventListener('input',e=>{const el=e.target,k=el.dataset.k,c=el.closest('.snd');if(!k||!c)return;
- const s=SND.find(x=>x.id===+c.dataset.id);if(!s)return;
- if(k==='vis')s.vis=el.checked;else if(k==='gwl'||k==='a'){const v=parseFloat(el.value);if(!fin(v))return;s[k]=v;compute(s)}else s[k]=el.value;
- if(tab==='prof')drawProf();else if(tab==='sbt')drawSBT();else if(tab==='tab'&&k!=='vis'&&k!=='color'){const f=document.activeElement;drawTab();f&&f.focus()}
- persist()});
-$('#slist').addEventListener('change',e=>{if(e.target.dataset.k==='name'&&tab==='tab')drawTab()});
-$('#slist').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;
- const i=SND.findIndex(x=>x.id===+b.dataset.del);if(i<0)return;const [s]=SND.splice(i,1);
- renderAll();persist();toast(t('deleted')+': '+s.name,()=>{SND.splice(i,0,s);renderAll();persist()})});
-$('#chips').addEventListener('change',e=>{const k=e.target.dataset.tr;if(!k)return;
- S.tracks=Object.keys(TR).filter(x=>x===k?e.target.checked:S.tracks.includes(x));drawChips();drawProf();persist()});
+$('#logoF').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ const url=URL.createObjectURL(f),img=new Image();img.onload=()=>{const sc=Math.min(1,600/Math.max(img.naturalWidth||600,img.naturalHeight||600));const w=Math.max(1,Math.round((img.naturalWidth||600)*sc)),h=Math.max(1,Math.round((img.naturalHeight||300)*sc));
+  const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);Object.assign(REP.tb,{logo:c.toDataURL('image/png'),lw:w,lh:h});URL.revokeObjectURL(url);syncTbForm();drawPage();persist()};
+ img.onerror=()=>{URL.revokeObjectURL(url);toast(t('saveFail'))};img.src=url};
+$$('.tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+$('#slist').addEventListener('click',e=>{const li=e.target.closest('li[data-id]');if(!li)return;if(e.target.dataset.vis)return;selId=+li.dataset.id;drawList();if(tab==='tab')drawTab()});
+$('#slist').addEventListener('change',e=>{const id=e.target.dataset.vis;if(!id)return;const s=SND.find(x=>x.id===+id);s.vis=e.target.checked;if(tab==='prof')drawProf();else if(tab==='sbt')drawSBT();persist()});
+$('#sprop').addEventListener('input',e=>{const el=e.target,k=el.dataset.k;const s=SND.find(x=>x.id===selId);if(!k||!s)return;
+ if(k==='gwl'||k==='a'){const v=parseFloat(el.value);if(!fin(v))return;s[k]=v;compute(s)}else s[k]=el.value;
+ const li=$(`#slist li[data-id="${s.id}"]`);if(li){$('.nm',li).textContent=s.name;$('.dot',li).style.background=s.color}
+ if(tab==='prof')drawProf();else if(tab==='sbt')drawSBT();else if(tab==='tab'&&k!=='color'){drawTab()}persist()});
+$('#sprop').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;
+ const i=SND.findIndex(x=>x.id===+b.dataset.del);if(i<0)return;const [s]=SND.splice(i,1);selId=SND[Math.min(i,SND.length-1)]?.id??null;
+ renderAll();persist();toast(t('deleted')+': '+s.name,{label:t('undo'),fn:()=>{SND.splice(i,0,s);selId=s.id;renderAll();persist()}})});
+$('#tS').onchange=e=>{selId=+e.target.value;drawList();drawTab()};
+$('#chips').addEventListener('change',e=>{const k=e.target.dataset.tr;if(!k)return;S.tracks=Object.keys(TR).filter(x=>x===k?e.target.checked:S.tracks.includes(x));drawChips();drawProf();persist()});
 $('#axt').addEventListener('input',e=>{const k=e.target.dataset.ax;if(!k)return;S.axes[k]={...(S.axes[k]||{}),[e.target.dataset.m]:e.target.value};drawProf();persist()});
 const bind=(id,key,fn)=>$(id).addEventListener('input',e=>{const el=e.target;S[key]=el.type==='checkbox'?el.checked:el.type==='number'&&key!=='z0'&&key!=='z1'?(fin(parseFloat(el.value))?parseFloat(el.value):S[key]):el.value;fn();persist()});
-const replot=()=>{if(tab==='prof')drawProf();else if(tab==='sbt')drawSBT()};
+const replot=()=>{if(!SND.length)return;if(tab==='prof')drawProf();else if(tab==='sbt')drawSBT()};
 bind('#pGm','gamMode',()=>{$('#pGc').disabled=S.gamMode==='auto';recompute()});
 bind('#pGc','gamConst',recompute);bind('#pNkt','Nkt',recompute);bind('#pKo','kOCR',recompute);
-bind('#pPts','ptsMax',replot);bind('#pGwl','defGwl',()=>{});bind('#pA','defA',()=>{});
+bind('#pPts','ptsMax',replot);bind('#pGwl','defGwl',()=>{});bind('#pA','defA',()=>{});bind('#pAuto','autoImp',()=>{});
 bind('#pTitle','title',()=>{$('#pTitle2').value=S.title;replot()});bind('#pTitle2','title',()=>{$('#pTitle').value=S.title;replot()});
 bind('#pZ0','z0',replot);bind('#pZ1','z1',replot);bind('#pH','height',replot);bind('#pLog','qtLog',replot);
-$$('[data-exp]').forEach(b=>b.onclick=()=>doExport(b.dataset.exp));
+// report events
+$('#items').addEventListener('click',e=>{const el=e.target,d=el.dataset;
+ if(d.iup!=null||d.idn!=null||d.idel!=null){const i=+(d.iup??d.idn??d.idel),A=REP.items;
+  if(d.iup!=null&&i>0){[A[i-1],A[i]]=[A[i],A[i-1]];REP.sel=i-1}
+  else if(d.idn!=null&&i<A.length-1){[A[i+1],A[i]]=[A[i],A[i+1]];REP.sel=i+1}
+  else if(d.idel!=null){const [it]=A.splice(i,1);REP.sel=Math.min(i,A.length-1);toast(t('deleted')+': '+itTitle(it),{label:t('undo'),fn:()=>{A.splice(i,0,it);REP.sel=i;drawRep();persist()}})}
+  const pi=pagesOf().findIndex(p=>p.ii===REP.sel);if(pi>=0)REP.pg=pi;drawRep();persist();status();return}
+ if(d.ion!=null)return;
+ const li=el.closest('li[data-ii]');if(!li)return;REP.sel=+li.dataset.ii;const pi=pagesOf().findIndex(p=>p.ii===REP.sel);if(pi>=0)REP.pg=pi;drawRep()});
+$('#items').addEventListener('change',e=>{const d=e.target.dataset;if(d.ion==null)return;REP.items[+d.ion].on=e.target.checked;drawRep();persist();status()});
+let iedT=0;
+$('#ied').addEventListener('input',e=>{const it=REP.items[REP.sel],el=e.target,d=el.dataset;if(!it)return;
+ if(d.e==='title'||d.e==='z0'||d.e==='z1'){it[d.e]=el.value;clearTimeout(iedT);iedT=setTimeout(()=>{const keep=document.activeElement;$$('#items li[data-ii] b')[REP.sel]&&($$('#items li[data-ii] b')[REP.sel].textContent=itTitle(it));drawPage();keep&&keep.focus()},250);persist()}});
+$('#ied').addEventListener('change',e=>{const it=REP.items[REP.sel],el=e.target,d=el.dataset;if(!it)return;
+ if(d.e==='type'){it.type=el.value}else if(d.e==='qtLog'){it.qtLog=el.checked}
+ else if(d.es){const id=+d.es;it.ids=el.checked?SND.map(s=>s.id).filter(x=>x===id||it.ids.includes(x)):it.ids.filter(x=>x!==id)}
+ else if(d.et){it.tracks=Object.keys(TR).filter(x=>x===d.et?el.checked:it.tracks.includes(x))}else return;
+ const pi=pagesOf().findIndex(p=>p.ii===REP.sel);if(pi>=0)REP.pg=pi;drawRep();persist();status()});
+let tbT=0;
+$('#tbForm').addEventListener('input',e=>{const k=e.target.dataset.tb;if(!k)return;REP.tb[k]=e.target.type==='number'?e.target.value:e.target.value;clearTimeout(tbT);tbT=setTimeout(()=>{drawPage();status()},200);persist()});
+$$('[data-pg]').forEach(s=>s.addEventListener('change',()=>{REP.page[s.dataset.pg]=s.value;drawRep();persist()}));
 let dragN=0;
 document.addEventListener('dragenter',e=>{e.preventDefault();dragN++;document.body.classList.add('drop')});
 document.addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('drop')}});
@@ -777,8 +1224,7 @@ let raf=0;const roFig=new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requ
 roFig.observe($('#prof'));roFig.observe($('#sbtFig'));
 
 /* ---------- start ---------- */
-if(restore()&&SND.length)SND.forEach(compute);else demo();
-syncInputs();applyLang();
+restore();syncInputs();syncTbForm();applyLang();
 }
 </script>
 </body>
