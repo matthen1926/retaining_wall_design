@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CPT 分析及疊加繪圖工具</title>
+<meta name="claude:search" content="A cone penetration test (CPT) interpretation tool in Traditional Chinese and English. Import CSV, TXT, AGS4 or Excel CPT soundings, map columns and units, compute normalised parameters, Ic and Robertson SBTn soil behaviour types plus derived Su, phi, Dr, N60, Vs, and draw overlaid depth profiles and an SBTn chart for several soundings. Exports the overlay plots as SVG or PNG and results as CSV, similar in purpose to CPT interpretation software.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: a calm, exact engineering lab tool
+IDEA: the printed CPT log sheet: white paper plots pinned to an oxford-blue drafting board
+PICTURE: the live overlay profile itself, large, at the top of the work area
+COLOUR and TYPE: oxford blue band, white paper, magenta for actions; Red Hat Display + Red Hat Text
+LAYOUT: title band; left rail with soundings and parameters; right: tabs holding the plot paper
+*/
+:root{color-scheme:light dark;--bg:light-dark(#e9edf5,#070f26);--panel:light-dark(#fff,#0f1b3d);--ink:light-dark(#0e1630,#e6ebf7);--mut:light-dark(#56607e,#9aa6c4);--line:light-dark(#d4dae8,#26345c);--band:#0b1f4b;--acc:#e0115f;--accd:#b80d4d;--soft:light-dark(#f4f6fb,#13224a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+body.en .zh,body:not(.en) .en{display:none}
+h1,h2,h3{font-family:"Red Hat Display","Red Hat Text",system-ui,sans-serif;margin:0;line-height:1.1}
+header{background:var(--band);color:#fff;padding:18px max(3vw,16px) 16px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(24px,3vw,34px);text-wrap:balance}
+header p{margin:4px 0 0;color:#b9c4e4;font-size:14px}
+.hbtn{display:flex;gap:8px;flex-wrap:wrap}
+button,.btn{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mut)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.pri:hover{background:var(--accd)}
+header button{background:transparent;color:#fff;border-color:#3d528a}header button.pri{background:var(--acc);border-color:var(--acc)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:38px;width:100%}
+input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--acc)}
+input[type=color]{padding:2px;width:38px;flex:none}
+.wrap{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;padding:16px max(2vw,12px) 40px;max-width:1800px;margin:0 auto}
+aside{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2{font-size:17px;margin-bottom:10px}
+.lab{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.snd{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:var(--soft)}
+.snd .top{display:flex;gap:8px;align-items:center}
+.snd .top input[type=text]{font-weight:600}
+.snd .meta{font-size:12px;color:var(--mut);margin:4px 0 2px}
+.snd .g2 input{min-height:34px;font-size:14px}
+.snd .del{min-height:34px;padding:4px 10px;flex:none}
+.note{font-size:13px;color:var(--mut);margin:8px 0 0}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid var(--band);margin-bottom:12px}
+.tabs button{border-radius:8px 8px 0 0;border-bottom:0;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--band);color:#fff;border-color:var(--band)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;margin-bottom:10px}
+.bar .f{display:flex;flex-direction:column;width:110px}.bar .f.w{width:220px}
+.bar .f span{font-size:12px;color:var(--mut);margin-bottom:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 8px;font-size:13px;background:var(--panel);cursor:pointer;min-height:34px;user-select:none}
+.chip input{width:16px;height:16px}
+.chip:has(input:checked){border-color:var(--band);background:light-dark(#e3e9f8,#1c2e63)}
+.paper{background:#fff;border-radius:6px;box-shadow:0 1px 0 #0001,0 8px 24px -12px #0b1f4b55;overflow-x:auto;min-height:340px}
+.paper svg{display:block}
+.empty{padding:60px 20px;text-align:center;color:#56607e}
+details{margin:6px 0 10px}summary{cursor:pointer;font-weight:600;font-size:14px;min-height:32px}
+.axt td{padding:2px 4px}.axt input{width:90px;min-height:32px;font-size:14px}
+.scroll{overflow-x:auto}
+table.res{border-collapse:collapse;font-size:13px;white-space:nowrap;background:var(--panel)}
+table.res th,table.res td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right}
+table.res th{position:sticky;top:0;background:var(--soft);font-weight:600}
+.tabwrap{max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.help{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 22px;max-width:900px}
+.help h3{font-size:18px;margin:18px 0 6px}.help code{font-size:13px}
+.help li{margin:3px 0}
+#modal{position:fixed;inset:0;background:#070f26aa;display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+#modal.on{display:flex}
+#modal .box{background:var(--panel);border-radius:12px;padding:18px;width:min(760px,100%);max-height:92vh;overflow:auto}
+#modal h3{font-size:20px;margin-bottom:6px}
+.mg{display:grid;grid-template-columns:110px minmax(0,1fr) 120px;gap:8px;align-items:center;margin:10px 0}
+.mg b{font-size:14px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--band);color:#fff;padding:10px 16px;border-radius:8px;display:none;gap:12px;align-items:center;z-index:20;max-width:92vw}
+#toast button{min-height:30px;padding:2px 10px;background:transparent;color:#fff;border-color:#fff8}
+.drop{outline:3px dashed var(--acc);outline-offset:-8px}
+.zl{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:8px}.zl i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}main{order:-1}}
+@media(max-width:600px){.mg{grid-template-columns:80px minmax(0,1fr) 92px}.bar .f.w{width:100%}}
+@media(prefers-reduced-motion:no-preference){.paper{transition:box-shadow .2s}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1><span class="zh">CPT 分析及疊加繪圖工具</span><span class="en">CPT interpretation &amp; overlay plots</span></h1>
+    <p><span class="zh">導入靜力觸探數據 → Robertson SBTn 分析 → 多孔疊加剖面圖匯出</span><span class="en">Import cone penetration data → Robertson SBTn analysis → export overlaid profiles</span></p>
+  </div>
+  <div class="hbtn">
+    <button class="pri" id="bImport"><span class="zh">導入數據</span><span class="en">Import data</span></button>
+    <button id="bLang">English</button>
+  </div>
+</header>
+<input type="file" id="file" multiple accept=".csv,.txt,.tsv,.dat,.cpt,.ags,.xlsx,.xls" hidden>
+
+<div class="wrap">
+<aside>
+  <section class="card">
+    <h2><span class="zh">探孔 Soundings</span><span class="en">Soundings</span></h2>
+    <div id="slist"></div>
+    <div class="btns">
+      <button id="bImport2"><span class="zh">導入檔案</span><span class="en">Import files</span></button>
+      <button id="bPaste"><span class="zh">貼上數據</span><span class="en">Paste data</span></button>
+      <button id="bDemo"><span class="zh">載入示範</span><span class="en">Load demo</span></button>
+      <button id="bTpl"><span class="zh">CSV 範本</span><span class="en">CSV template</span></button>
+    </div>
+    <p class="note"><span class="zh">支援 CSV / TXT / TSV、AGS4（SCPT 組）及 Excel。可直接拖放檔案到頁面。水位 GWL 及淨面積比 a 可逐孔設定。</span><span class="en">Supports CSV / TXT / TSV, AGS4 (SCPT group) and Excel. Drag files onto the page. GWL and net area ratio a are set per sounding.</span></p>
+  </section>
+  <section class="card">
+    <h2><span class="zh">計算參數</span><span class="en">Analysis parameters</span></h2>
+    <label class="lab" for="pGm"><span class="zh">土壤單位重 γ</span><span class="en">Soil unit weight γ</span></label>
+    <select id="pGm"><option value="auto" data-t="gAuto"></option><option value="const" data-t="gConst"></option></select>
+    <div class="g2">
+      <div><label class="lab" for="pGc">γ (kN/m³)</label><input id="pGc" type="number" step="0.1"></div>
+      <div><label class="lab" for="pNkt">Nkt (Su)</label><input id="pNkt" type="number" step="0.5"></div>
+      <div><label class="lab" for="pKo">k<sub>OCR</sub></label><input id="pKo" type="number" step="0.01"></div>
+      <div><label class="lab" for="pPts"><span class="zh">圖點上限/孔</span><span class="en">Max points / CPT</span></label><input id="pPts" type="number" step="500"></div>
+    </div>
+    <p class="note"><span class="zh">新導入探孔預設：</span><span class="en">Defaults for new soundings:</span></p>
+    <div class="g2">
+      <div><label class="lab" for="pGwl">GWL (m)</label><input id="pGwl" type="number" step="0.1"></div>
+      <div><label class="lab" for="pA">a</label><input id="pA" type="number" step="0.01"></div>
+    </div>
+  </section>
+</aside>
+
+<main>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="prof" aria-selected="true"><span class="zh">疊加剖面圖</span><span class="en">Overlay profiles</span></button>
+    <button role="tab" data-tab="sbt" aria-selected="false"><span class="zh">SBTn 分類圖</span><span class="en">SBTn chart</span></button>
+    <button role="tab" data-tab="tab" aria-selected="false"><span class="zh">計算結果</span><span class="en">Results table</span></button>
+    <button role="tab" data-tab="help" aria-selected="false"><span class="zh">方法說明</span><span class="en">Method</span></button>
+  </div>
+
+  <section id="v-prof">
+    <div class="chips" id="chips"></div>
+    <div class="bar">
+      <label class="f w"><span data-t="ptitle"></span><input id="pTitle" type="text"></label>
+      <label class="f"><span data-t="zmin"></span><input id="pZ0" type="number" step="0.5" placeholder="0"></label>
+      <label class="f"><span data-t="zmax"></span><input id="pZ1" type="number" step="0.5" placeholder="auto"></label>
+      <label class="f"><span data-t="hgt"></span><input id="pH" type="number" step="20"></label>
+      <label class="chip"><input type="checkbox" id="pLog"><span data-t="qlog"></span></label>
+      <div class="btns">
+        <button class="pri" data-exp="prof-svg">SVG</button>
+        <button class="pri" data-exp="prof-png">PNG</button>
+      </div>
+    </div>
+    <details><summary data-t="axes"></summary><table class="axt" id="axt"></table></details>
+    <div class="paper" id="prof"></div>
+    <p class="note" id="demoNote"><span class="zh">示範數據為合成數據，並非真實勘探記錄。</span><span class="en">Demo soundings are synthetic, not real site records.</span></p>
+  </section>
+
+  <section id="v-sbt" hidden>
+    <div class="bar">
+      <label class="f w"><span data-t="ptitle"></span><input id="pTitle2" type="text"></label>
+      <div class="btns">
+        <button class="pri" data-exp="sbt-svg">SVG</button>
+        <button class="pri" data-exp="sbt-png">PNG</button>
+      </div>
+    </div>
+    <div class="paper" id="sbtFig"></div>
+    <p class="note"><span class="zh">只顯示所選深度範圍內的點。分區界線依 Robertson (1990/2009) SBTn 圖；8、9 區界線為近似。</span><span class="en">Only points inside the chosen depth range are shown. Zone boundaries follow the Robertson (1990/2009) SBTn chart; zones 8–9 are approximate.</span></p>
+  </section>
+
+  <section id="v-tab" hidden>
+    <div class="bar">
+      <label class="f w"><span data-t="snd"></span><select id="tS"></select></label>
+      <div class="btns">
+        <button class="pri" data-exp="csv-one"><span data-t="csvOne"></span></button>
+        <button data-exp="csv-all"><span data-t="csvAll"></span></button>
+        <button data-exp="csv-copy"><span data-t="copy"></span></button>
+      </div>
+    </div>
+    <div class="tabwrap"><table class="res" id="rtab"></table></div>
+    <p class="note" id="tabNote"></p>
+  </section>
+
+  <section id="v-help" hidden>
+    <div class="help">
+      <div class="zh">
+        <h3>數據格式</h3>
+        <ul>
+          <li>文字檔：每行一個讀數，欄位可用逗號、分號、Tab 或空格分隔；可有標題列及單位列。導入時可選擇欄位及單位（深度 m/cm/ft；qc、fs MPa/kPa/tsf/kg/cm²/bar/psi；u2 kPa/MPa/m 水頭/psi）。</li>
+          <li>AGS4：讀取 <code>SCPT</code> 組（SCPT_DPTH、SCPT_RES、SCPT_FRES、SCPT_PWP2），按 LOCA_ID 分成不同探孔；如 <code>SCPG_CAR</code> 有值則作為淨面積比 a。</li>
+          <li>Excel：每個有數據的工作表當作一個檔案。</li>
+        </ul>
+        <h3>計算（Robertson 2009；Robertson &amp; Cabal 2015）</h3>
+        <ul>
+          <li>qt = qc + u2 (1 − a)；Rf = fs / qt × 100%</li>
+          <li>γ（自動）：γ/γw = 0.27 log Rf + 0.36 log(qt/pa) + 1.236，限制 14–23 kN/m³</li>
+          <li>σv0 由 γ 沿深度積分；u0 = γw (z − GWL)；σ'v0 = σv0 − u0</li>
+          <li>Qt1 = (qt − σv0)/σ'v0；Fr = fs/(qt − σv0) × 100%；Bq = (u2 − u0)/(qt − σv0)</li>
+          <li>Qtn = [(qt − σv0)/pa](pa/σ'v0)<sup>n</sup>，n = 0.381 Ic + 0.05 σ'v0/pa − 0.15 ≤ 1（迭代）</li>
+          <li>Ic = √[(3.47 − log Qtn)² + (log Fr + 1.22)²]；SBTn 2–7 區按 Ic 界線 1.31 / 2.05 / 2.6 / 2.95 / 3.6</li>
+          <li>Su = (qt − σv0)/Nkt；OCR = k<sub>OCR</sub> Qt1（Ic &gt; 2.6）</li>
+          <li>φ' = 17.6 + 11 log Qtn（Kulhawy &amp; Mayne 1990）；Dr = 100 √(Qtn/350)（Ic &lt; 2.6）</li>
+          <li>N60 = (qt/pa) / 10<sup>(1.1268 − 0.2817 Ic)</sup>（Robertson 2012）</li>
+          <li>Vs = [αvs (qt − σv0)/pa]<sup>0.5</sup>，αvs = 10<sup>(0.55 Ic + 1.68)</sup></li>
+          <li>M = αM (qt − σv0)：Ic &gt; 2.2 時 αM = Qtn（上限 14），否則 αM = 0.0188 × 10<sup>(0.55 Ic + 1.68)</sup></li>
+        </ul>
+        <h3>注意</h3>
+        <p>本工具只作初步判讀及繪圖之用。經驗關係式須按本地經驗校核，設計參數應由合資格岩土工程師判斷。</p>
+      </div>
+      <div class="en">
+        <h3>Data formats</h3>
+        <ul>
+          <li>Text files: one reading per line, separated by comma, semicolon, tab or spaces; header and unit rows allowed. Pick columns and units on import (depth m/cm/ft; qc, fs MPa/kPa/tsf/kg/cm²/bar/psi; u2 kPa/MPa/m head/psi).</li>
+          <li>AGS4: reads the <code>SCPT</code> group (SCPT_DPTH, SCPT_RES, SCPT_FRES, SCPT_PWP2), split by LOCA_ID; <code>SCPG_CAR</code> is used as net area ratio a when present.</li>
+          <li>Excel: each sheet with data is treated as one file.</li>
+        </ul>
+        <h3>Calculations (Robertson 2009; Robertson &amp; Cabal 2015)</h3>
+        <ul>
+          <li>qt = qc + u2 (1 − a); Rf = fs / qt × 100%</li>
+          <li>γ (auto): γ/γw = 0.27 log Rf + 0.36 log(qt/pa) + 1.236, limited to 14–23 kN/m³</li>
+          <li>σv0 integrated from γ with depth; u0 = γw (z − GWL); σ'v0 = σv0 − u0</li>
+          <li>Qt1 = (qt − σv0)/σ'v0; Fr = fs/(qt − σv0) × 100%; Bq = (u2 − u0)/(qt − σv0)</li>
+          <li>Qtn = [(qt − σv0)/pa](pa/σ'v0)<sup>n</sup>, n = 0.381 Ic + 0.05 σ'v0/pa − 0.15 ≤ 1 (iterated)</li>
+          <li>Ic = √[(3.47 − log Qtn)² + (log Fr + 1.22)²]; SBTn zones 2–7 from Ic boundaries 1.31 / 2.05 / 2.6 / 2.95 / 3.6</li>
+          <li>Su = (qt − σv0)/Nkt; OCR = k<sub>OCR</sub> Qt1 (Ic &gt; 2.6)</li>
+          <li>φ' = 17.6 + 11 log Qtn (Kulhawy &amp; Mayne 1990); Dr = 100 √(Qtn/350) (Ic &lt; 2.6)</li>
+          <li>N60 = (qt/pa) / 10<sup>(1.1268 − 0.2817 Ic)</sup> (Robertson 2012)</li>
+          <li>Vs = [αvs (qt − σv0)/pa]<sup>0.5</sup>, αvs = 10<sup>(0.55 Ic + 1.68)</sup></li>
+          <li>M = αM (qt − σv0): αM = Qtn (max 14) when Ic &gt; 2.2, else αM = 0.0188 × 10<sup>(0.55 Ic + 1.68)</sup></li>
+        </ul>
+        <h3>Caution</h3>
+        <p>For preliminary interpretation and plotting only. Empirical correlations need local calibration; design parameters must be set by a qualified geotechnical engineer.</p>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+
+<div id="modal"><div class="box" id="mbox"></div></div>
+<div id="toast"><span id="tmsg"></span></div>
+
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const PA=101.325,GW=9.81,L10=Math.log10;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fin=Number.isFinite;
+const COLORS=['#e0115f','#1f5fbf','#1b9e77','#d95f02','#7570b3','#2f9e2f','#a6761d','#17becf','#c9a400','#444444','#e377c2','#8c564b'];
+const FONT='Red Hat Text, Arial, Helvetica, sans-serif';
+
+const I18N={
+ gAuto:['自動 (Robertson & Cabal 2010)','Auto (Robertson & Cabal 2010)'],gConst:['固定值','Constant'],
+ ptitle:['圖表標題','Plot title'],zmin:['深度由 (m)','Depth from (m)'],zmax:['深度至 (m)','Depth to (m)'],hgt:['圖高 (px)','Height (px)'],
+ qlog:['qt 對數軸','qt log axis'],axes:['軸範圍（留空 = 自動）','Axis ranges (blank = auto)'],snd:['探孔','Sounding'],
+ csvOne:['匯出此孔 CSV','Export this CSV'],csvAll:['匯出全部 CSV','Export all CSV'],copy:['複製 CSV','Copy CSV'],
+ depth:['深度 Depth (m)','Depth (m)'],none:['— 無 —','— none —'],empty:['未有數據。請導入檔案或載入示範數據。','No data yet. Import a file or load the demo.'],
+ noTrack:['請最少選一個圖軌。','Pick at least one track.'],gwl:['水位','GWL'],pts:['點','pts'],del:['刪除','Delete'],
+ imp:['導入設定','Import settings'],name:['名稱','Name'],col:['欄位','Column'],unit:['單位','Unit'],
+ cz:['深度','Depth'],cqc:['錐尖 qc','Cone qc'],cfs:['側摩 fs','Sleeve fs'],cu2:['孔壓 u2','Pore u2'],
+ prev:['預覽（已換算：m, MPa, kPa, kPa）','Preview (converted: m, MPa, kPa, kPa)'],applyAll:['同樣設定套用至其餘檔案','Apply the same settings to the remaining files'],
+ skip:['略過','Skip'],doImp:['導入','Import'],cancel:['取消','Cancel'],pasteT:['貼上數據','Paste data'],pasteH:['由 Excel 或文字檔複製欄位（含標題列），貼在下面。','Copy columns (with a header row) from Excel or a text file and paste below.'],
+ parse:['讀取','Read'],noData:['找不到數值數據。','No numeric data found.'],noSCPT:['AGS 檔內沒有 SCPT 組。','No SCPT group in the AGS file.'],
+ xlsxFail:['無法載入 Excel 讀取器，請另存為 CSV。','Could not load the Excel reader; save as CSV instead.'],
+ saved:['已匯出','Exported'],declined:['已取消匯出','Export cancelled'],saveFail:['匯出失敗','Export failed'],copied:['已複製到剪貼簿','Copied to clipboard'],
+ undo:['復原','Undo'],deleted:['已刪除','Deleted'],imported:['已導入','Imported'],needFs:['需要 qc 及 fs 欄位。','qc and fs columns are required.'],
+ rowsShown:['顯示首 {n} 行，共 {m} 行；完整數據請匯出 CSV。','Showing the first {n} of {m} rows; export CSV for all.'],
+ zones:['SBTn 分區 (Robertson 2009)','SBTn zones (Robertson 2009)'],sbtTitle:['SBTn 分類圖 Qtn – Fr','SBTn chart Qtn – Fr'],
+ auto:['自動','auto'],min:['最小','Min'],max:['最大','Max'],demo:['示範','Demo']
+};
+let lang='zh';
+const t=(k,o)=>{let s=(I18N[k]||[k,k])[lang==='zh'?0:1];if(o)for(const q in o)s=s.replace('{'+q+'}',o[q]);return s};
+
+const ZONES=[{c:'#ffffff',zh:'無效',en:'n/a'},
+ {c:'#c8463d',zh:'敏感細粒土',en:'Sensitive fine grained'},
+ {c:'#7a5230',zh:'有機土 – 黏土',en:'Organic soil – clay'},
+ {c:'#4a6fa5',zh:'黏土 – 粉質黏土',en:'Clay – silty clay'},
+ {c:'#5fa3a8',zh:'粉土混合物',en:'Silt mixtures'},
+ {c:'#9cc27a',zh:'砂混合物',en:'Sand mixtures'},
+ {c:'#e8c95a',zh:'砂 – 粉砂',en:'Sand – silty sand'},
+ {c:'#ef9a3c',zh:'礫質砂 – 密砂',en:'Gravelly – dense sand'},
+ {c:'#9a9a9a',zh:'極硬砂 – 黏質砂',en:'Very stiff sand'},
+ {c:'#6c6a8e',zh:'極硬細粒土',en:'Very stiff fine grained'}];
+const zn=i=>lang==='zh'?ZONES[i].zh:ZONES[i].en;
+const IC_BANDS=[[0,1.31,7],[1.31,2.05,6],[2.05,2.6,5],[2.6,2.95,4],[2.95,3.6,3],[3.6,9,2]];
+
+const TR={
+ qt:{zh:'錐尖阻力 qt',en:'Cone resistance qt',u:'MPa',g:r=>r.qt.map(v=>v/1000),zero:1},
+ fs:{zh:'側壁摩阻 fs',en:'Sleeve friction fs',u:'kPa',g:r=>r.fs,zero:1},
+ u2:{zh:'孔隙水壓 u2',en:'Pore pressure u2',u:'kPa',g:r=>r.u2,zero:1,u0:1},
+ Rf:{zh:'摩擦比 Rf',en:'Friction ratio Rf',u:'%',g:r=>r.Rf,fix:[0,10]},
+ Ic:{zh:'土類指數 Ic',en:'SBT index Ic',u:'–',g:r=>r.Ic,fix:[1,4],bands:1},
+ sbt:{zh:'SBTn 分類',en:'SBTn zones',u:'Robertson 2009',sp:1},
+ Bq:{zh:'孔壓比 Bq',en:'Pore press. ratio Bq',u:'–',g:r=>r.Bq,fix:[-0.2,1]},
+ Qtn:{zh:'正規化阻力 Qtn',en:'Norm. resistance Qtn',u:'–',g:r=>r.Qtn,zero:1},
+ Fr:{zh:'正規化摩擦比 Fr',en:'Norm. friction Fr',u:'%',g:r=>r.Fr,fix:[0,10]},
+ gam:{zh:'單位重 γ',en:'Unit weight γ',u:'kN/m³',g:r=>r.gam,fix:[14,23]},
+ svp:{zh:"有效應力 σ'v0",en:"Eff. stress σ'v0",u:'kPa',g:r=>r.svp,zero:1},
+ Su:{zh:'不排水強度 Su',en:'Undrained str. Su',u:'kPa',g:r=>r.Su,zero:1},
+ OCR:{zh:'超固結比 OCR',en:'OCR',u:'–',g:r=>r.OCR,zero:1},
+ phi:{zh:"摩擦角 φ'",en:"Friction angle φ'",u:'°',g:r=>r.phi,fix:[25,50]},
+ Dr:{zh:'相對密度 Dr',en:'Relative density Dr',u:'%',g:r=>r.Dr,fix:[0,100]},
+ N60:{zh:'SPT N60',en:'SPT N60',u:'blows/0.3 m',g:r=>r.N60,zero:1},
+ Vs:{zh:'剪力波速 Vs',en:'Shear wave Vs',u:'m/s',g:r=>r.Vs,zero:1},
+ M:{zh:'約束模量 M',en:'Constrained mod. M',u:'MPa',g:r=>r.M.map(v=>v/1000),zero:1}
+};
+const tn=k=>lang==='zh'?TR[k].zh:TR[k].en;
+
+const S={gamMode:'auto',gamConst:18.5,Nkt:14,kOCR:0.33,ptsMax:3000,defGwl:2,defA:0.8,tracks:['qt','fs','u2','Rf','Ic','sbt'],z0:'',z1:'',height:760,qtLog:false,title:'',axes:{}};
+let SND=[],uid=1,isDemo=false;
+
+/* ---------- storage ---------- */
+const KEY='cptOverlay.v1';
+let saveT=0;
+function persist(){clearTimeout(saveT);saveT=setTimeout(()=>{try{
+ const r=a=>a.map(v=>fin(v)?Math.round(v*1000)/1000:null);
+ localStorage.setItem(KEY,JSON.stringify({S,lang,isDemo,snd:SND.map(s=>({name:s.name,color:s.color,vis:s.vis,gwl:s.gwl,a:s.a,raw:{z:r(s.raw.z),qc:r(s.raw.qc),fs:r(s.raw.fs),u2:r(s.raw.u2)}}))}));
+}catch(e){}},400)}
+function restore(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d)return false;
+ Object.assign(S,d.S||{});lang=d.lang||'zh';isDemo=!!d.isDemo;
+ const n=a=>a.map(v=>v==null?NaN:v);
+ SND=(d.snd||[]).map(s=>({...s,id:uid++,raw:{z:n(s.raw.z),qc:n(s.raw.qc),fs:n(s.raw.fs),u2:n(s.raw.u2)}}));
+ return true}catch(e){return false}}
+
+/* ---------- analysis ---------- */
+function compute(s){
+ const {z,qc,fs,u2}=s.raw,N=z.length,a=+s.a||0,gwl=+s.gwl||0;
+ const K=['z','qt','fs','u2','u0','Rf','gam','sv','svp','Qt1','Fr','Bq','Qtn','Ic','zone','Su','OCR','phi','Dr','N60','Vs','M'];
+ const o={};K.forEach(k=>o[k]=new Array(N));
+ let sv=0,zp=0,gp=null;
+ for(let i=0;i<N;i++){
+  const u=u2[i],qt=qc[i]+(fin(u)?u:0)*(1-a),f=fs[i];
+  const Rf=qt>0&&fin(f)?f/qt*100:NaN;
+  let g=S.gamMode==='auto'?GW*(0.27*L10(Math.max(fin(Rf)?Rf:1,0.1))+0.36*L10(Math.max(qt,10)/PA)+1.236):+S.gamConst;
+  if(S.gamMode==='auto')g=Math.min(23,Math.max(14,g));
+  if(!fin(g))g=gp||18;
+  const dz=Math.max(0,z[i]-zp);sv+=(gp==null?g:(g+gp)/2)*dz;zp=z[i];gp=g;
+  const u0=GW*Math.max(0,z[i]-gwl),svp=Math.max(sv-u0,0.5),qn=qt-sv;
+  const Fr=qn>0&&fin(f)?f/qn*100:NaN,Bq=qn>0&&fin(u)?(u-u0)/qn:NaN,Qt1=qn>0?qn/svp:NaN;
+  let Ic=NaN,Qtn=NaN;
+  if(qn>0&&fin(Fr)){const lf=L10(Math.max(Fr,0.05));let n=1;
+   for(let it=0;it<40;it++){Qtn=(qn/PA)*Math.pow(PA/svp,n);Ic=Math.sqrt((3.47-L10(Math.max(Qtn,0.1)))**2+(lf+1.22)**2);
+    const nn=Math.min(1,Math.max(0.2,0.381*Ic+0.05*svp/PA-0.15));if(Math.abs(nn-n)<1e-4){n=nn;break}n=nn}
+   Qtn=(qn/PA)*Math.pow(PA/svp,n)}
+  const fine=Ic>2.6,coarse=Ic<=2.6;
+  const avs=10**(0.55*Ic+1.68);
+  o.z[i]=z[i];o.qt[i]=qt;o.fs[i]=f;o.u2[i]=u;o.u0[i]=u0;o.Rf[i]=Rf;o.gam[i]=g;o.sv[i]=sv;o.svp[i]=svp;
+  o.Qt1[i]=Qt1;o.Fr[i]=Fr;o.Bq[i]=Bq;o.Qtn[i]=Qtn;o.Ic[i]=Ic;o.zone[i]=zoneOf(Qtn,Fr,Ic);
+  o.Su[i]=fine&&qn>0?qn/S.Nkt:NaN;o.OCR[i]=fine?S.kOCR*Qt1:NaN;
+  o.phi[i]=coarse&&Qtn>0?17.6+11*L10(Qtn):NaN;o.Dr[i]=coarse&&Qtn>0?100*Math.sqrt(Qtn/350):NaN;
+  o.N60[i]=fin(Ic)?(qt/PA)/10**(1.1268-0.2817*Ic):NaN;
+  o.Vs[i]=fin(Ic)&&qn>0?Math.sqrt(avs*qn/PA):NaN;
+  o.M[i]=fin(Ic)&&qn>0?(Ic>2.2?Math.min(Qtn,14):0.0188*avs)*qn:NaN;
+ }
+ s.res=o;
+}
+function zoneOf(Q,F,Ic){
+ if(!fin(Ic))return 0;
+ if(Q<12*Math.exp(-1.4*F))return 1;
+ if(F>1.5){const d=0.005*(F-1)-0.0003*(F-1)**2-0.002;if(d>0&&Q>1/d)return F<4.5?8:9}
+ for(const [lo,hi,zz] of IC_BANDS)if(Ic>=lo&&Ic<hi)return zz;
+ return 2;
+}
+const recompute=()=>{SND.forEach(compute);renderAll()};
+
+/* ---------- parsing ---------- */
+function splitCSV(line,d){const out=[];let cur='',q=false;
+ for(let i=0;i<line.length;i++){const c=line[i];
+  if(q){if(c==='"'){if(line[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
+  else if(c==='"')q=true;else if(c===d){out.push(cur);cur=''}else cur+=c}
+ out.push(cur);return out.map(x=>x.trim())}
+function toNum(s){if(s==null)return NaN;s=String(s).trim();if(s==='')return NaN;
+ if(/^-?\d+,\d+$/.test(s))s=s.replace(',','.');const v=Number(s);return fin(v)?v:NaN}
+function parseText(txt,name){
+ if(/^\s*"?GROUP"?\s*,/m.test(txt))return parseAGS(txt,name);
+ const lines=txt.split(/\r?\n/).filter(l=>l.trim()!==''&&!/^\s*(#|\/\/)/.test(l));
+ if(!lines.length)throw new Error(t('noData'));
+ const samp=lines.slice(Math.min(5,lines.length-1),60);
+ let best=null,bc=0;
+ for(const d of ['\t',';',',','|']){const cs=samp.map(l=>splitCSV(l,d).length).sort((a,b)=>a-b);const m=cs[cs.length>>1];if(m>bc&&m>=2){bc=m;best=d}}
+ const split=l=>best?splitCSV(l,best):l.trim().split(/\s+/);
+ const rows=lines.map(split);
+ const isNumRow=r=>{const n=r.filter(c=>fin(toNum(c))).length;return n>=2&&n>=r.length*0.5};
+ let ds=-1;for(let i=0;i<rows.length-2;i++)if(isNumRow(rows[i])&&isNumRow(rows[i+1])&&isNumRow(rows[i+2])){ds=i;break}
+ if(ds<0)throw new Error(t('noData'));
+ const ncol=Math.max(...rows.slice(ds,ds+20).map(r=>r.length));
+ let headers=[],units=[];
+ const pre=rows.slice(0,ds).filter(r=>r.length>=2);
+ if(pre.length){const last=pre[pre.length-1];
+  if(pre.length>=2&&last.some(c=>/^\(?\s*(m|cm|ft|mpa|kpa|tsf|%|-|bar|psi|kg\/cm2?)\s*\)?$/i.test(c))){units=last;headers=pre[pre.length-2]}else headers=last}
+ headers=Array.from({length:ncol},(_,i)=>(headers[i]||'')+(units[i]?' ['+units[i]+']':'')||('Col '+(i+1)));
+ headers=headers.map((h,i)=>h||('Col '+(i+1)));
+ const data=rows.slice(ds).filter(isNumRow).map(r=>Array.from({length:ncol},(_,i)=>toNum(r[i])));
+ return [{name:name.replace(/\.[^.]+$/,''),headers,rows:data}];
+}
+function parseAGS(txt,name){
+ const G={};let cur=null;
+ for(const line of txt.split(/\r?\n/)){if(!line.trim())continue;const c=splitCSV(line,',');
+  if(c[0]==='GROUP'){cur={h:[],u:[],d:[]};G[c[1]]=cur}
+  else if(cur&&c[0]==='HEADING')cur.h=c.slice(1);else if(cur&&c[0]==='UNIT')cur.u=c.slice(1);else if(cur&&c[0]==='DATA')cur.d.push(c.slice(1))}
+ const g=G.SCPT;if(!g||!g.d.length)throw new Error(t('noSCPT'));
+ const ix=k=>g.h.indexOf(k);
+ const iL=ix('LOCA_ID'),iT=ix('SCPG_TESN'),iz=ix('SCPT_DPTH'),iq=ix('SCPT_RES'),iF=ix('SCPT_FRES');
+ let iu=ix('SCPT_PWP2');if(iu<0)iu=ix('SCPT_PWP1');if(iu<0)iu=ix('SCPT_PWP3');
+ const car={};
+ if(G.SCPG){const p=G.SCPG,a=p.h.indexOf('LOCA_ID'),b=p.h.indexOf('SCPG_TESN'),c=p.h.indexOf('SCPG_CAR');
+  if(c>=0)p.d.forEach(r=>{const v=toNum(r[c]);if(fin(v))car[r[a]+'|'+(b>=0?r[b]:'')]=v})}
+ const by={};
+ g.d.forEach(r=>{const k=(iL>=0?r[iL]:'CPT')+'|'+(iT>=0?r[iT]:'');(by[k]=by[k]||[]).push(g.h.map((_,i)=>toNum(r[i])))});
+ const hd=g.h.map((h,i)=>h+(g.u[i]?' ['+g.u[i]+']':''));
+ return Object.entries(by).map(([k,rows])=>{const [l,tt]=k.split('|');
+  return {name:l+(tt&&Object.keys(by).length>1&&tt!=='1'?' / '+tt:''),headers:hd,rows,ags:{z:iz,qc:iq,fs:iF,u2:iu},a:car[k]}});
+}
+
+/* ---------- import UI ---------- */
+const UNITS={z:[['m',1],['cm',.01],['ft',.3048]],q:[['MPa',1000],['kPa',1],['tsf',95.76],['kg/cm²',98.07],['bar',100],['psi',6.895]],u:[['kPa',1],['MPa',1000],['m H₂O',9.81],['psi',6.895],['bar',100]]};
+const FIELDS=[['z','cz','z'],['qc','cqc','q'],['fs','cfs','q'],['u2','cu2','u']];
+let queue=[],lastMap=null;
+function guess(p){
+ if(p.ags){const m={...p.ags};return finishGuess(p,m)}
+ const H=p.headers.map(h=>h.toLowerCase()),used=new Set(),m={z:-1,qc:-1,fs:-1,u2:-1};
+ const find=re=>{const i=H.findIndex((h,j)=>!used.has(j)&&re.test(h));if(i>=0)used.add(i);return i};
+ m.z=find(/depth|dpth|深度|^z\b|penetration|^d\b|^h\b/);
+ m.fs=find(/^(?!.*(ratio|rf\b|比)).*(\bfs\b|f_s|sleeve|fric|側|fres)/);
+ m.qc=find(/\bqc\b|q_c|\bqt\b|cone|tip|錐|端阻|\bres\b|resist/);
+ m.u2=find(/\bu2\b|u_2|\bu\b|pore|pwp|孔/);
+ const free=()=>{for(let j=0;j<H.length;j++)if(!used.has(j)){used.add(j);return j}return -1};
+ if(m.z<0)m.z=free();if(m.qc<0)m.qc=free();if(m.fs<0)m.fs=free();
+ return finishGuess(p,m);
+}
+function finishGuess(p,m){
+ const col=i=>p.rows.map(r=>r[i]).filter(fin);
+ const med=a=>{const s=[...a].map(Math.abs).sort((x,y)=>x-y);return s[s.length>>1]||0};
+ const hu=i=>(p.headers[i]||'').toLowerCase();
+ const uq=i=>{const h=hu(i);if(/mpa/.test(h))return 0;if(/kpa/.test(h))return 1;if(/tsf/.test(h))return 2;if(/kg/.test(h))return 3;if(/bar/.test(h))return 4;if(/psi/.test(h))return 5;return -1};
+ let fz=/\bft|feet/.test(hu(m.z))?2:/\bcm\b/.test(hu(m.z))?1:0;
+ let fq=uq(m.qc);if(fq<0)fq=med(col(m.qc))>200?1:0;
+ let ff=uq(m.fs);if(ff<0)ff=med(col(m.fs))>2?1:0;
+ let fu=0;if(m.u2>=0){const h=hu(m.u2);fu=/mpa/.test(h)?1:/kpa/.test(h)?0:/psi/.test(h)?3:(med(col(m.u2))<5&&Math.max(...col(m.u2).map(Math.abs))<5?1:0)}
+ return {...m,uz:fz,uqc:fq,ufs:ff,uu2:fu};
+}
+function build(p,m){
+ const f=(k,set)=>UNITS[set][m['u'+k]][1];
+ const pts=[];
+ for(const r of p.rows){const z=r[m.z]*f('z','z'),q=r[m.qc]*f('qc','q');if(!fin(z)||!fin(q))continue;
+  pts.push([z,q,m.fs>=0?r[m.fs]*f('fs','q'):NaN,m.u2>=0?r[m.u2]*f('u2','u'):NaN])}
+ pts.sort((a,b)=>a[0]-b[0]);
+ return {z:pts.map(x=>x[0]),qc:pts.map(x=>x[1]),fs:pts.map(x=>x[2]),u2:pts.map(x=>x[3])};
+}
+function addSounding(name,raw,gwl,a){
+ if(isDemo){SND=[];isDemo=false;S.title='';$('#pTitle').value='';$('#pTitle2').value=''}
+ const s={id:uid++,name,color:COLORS[SND.length%COLORS.length],vis:true,gwl:fin(gwl)?gwl:+S.defGwl,a:fin(a)?a:+S.defA,raw};
+ compute(s);SND.push(s);
+}
+const modal=$('#modal'),mbox=$('#mbox');
+const closeModal=()=>{modal.classList.remove('on');mbox.innerHTML=''};
+function openMapper(){
+ if(!queue.length){closeModal();renderAll();persist();return}
+ const p=queue[0],m=p.map||guess(p);p.map=m;
+ const opt=(sel,allowNone)=>(allowNone?`<option value="-1">${t('none')}</option>`:'')+p.headers.map((h,i)=>`<option value="${i}"${i===sel?' selected':''}>${esc(h)}</option>`).join('');
+ const uopt=(set,sel)=>UNITS[set].map((u,i)=>`<option value="${i}"${i===sel?' selected':''}>${u[0]}</option>`).join('');
+ mbox.innerHTML=`<h3>${t('imp')} <small style="font-weight:500;color:var(--mut)">(${queue.length})</small></h3>
+ <label class="lab" for="mName">${t('name')}</label><input id="mName" type="text" value="${esc(p.name)}">
+ <div class="mg"><span></span><b>${t('col')}</b><b>${t('unit')}</b>
+ ${FIELDS.map(([k,l,set])=>`<b>${t(l)}</b><select data-mc="${k}">${opt(m[k],k==='u2')}</select><select data-mu="${k}">${uopt(set,m['u'+k])}</select>`).join('')}</div>
+ <div class="g2"><div><label class="lab" for="mGwl">GWL (m)</label><input id="mGwl" type="number" step="0.1" value="${S.defGwl}"></div>
+ <div><label class="lab" for="mA">a</label><input id="mA" type="number" step="0.01" value="${fin(p.a)?p.a:S.defA}"></div></div>
+ <p class="lab">${t('prev')}</p><div class="scroll"><table class="res" id="mPrev"></table></div>
+ ${queue.length>1?`<label class="chip" style="margin-top:10px"><input type="checkbox" id="mAll">${t('applyAll')}</label>`:''}
+ <div class="btns" style="margin-top:14px;justify-content:flex-end"><button id="mCancel">${t('cancel')}</button><button id="mSkip">${t('skip')}</button><button class="pri" id="mOk">${t('doImp')}</button></div>`;
+ const upd=()=>{
+  $$('[data-mc]',mbox).forEach(e=>m[e.dataset.mc]=+e.value);$$('[data-mu]',mbox).forEach(e=>m['u'+e.dataset.mu]=+e.value);
+  const r=build({rows:p.rows.slice(0,8)},m);
+  $('#mPrev').innerHTML='<tr><th>z (m)</th><th>qc (MPa)</th><th>fs (kPa)</th><th>u2 (kPa)</th></tr>'+r.z.map((z,i)=>`<tr><td>${z.toFixed(2)}</td><td>${(r.qc[i]/1000).toFixed(3)}</td><td>${fin(r.fs[i])?r.fs[i].toFixed(1):'–'}</td><td>${fin(r.u2[i])?r.u2[i].toFixed(1):'–'}</td></tr>`).join('');
+ };
+ mbox.oninput=upd;upd();
+ $('#mCancel').onclick=()=>{queue=[];closeModal();renderAll()};
+ $('#mSkip').onclick=()=>{queue.shift();openMapper()};
+ $('#mOk').onclick=()=>{
+  if(m.qc<0||m.fs<0){toast(t('needFs'));return}
+  const gwl=parseFloat($('#mGwl').value),a=parseFloat($('#mA').value),all=$('#mAll')?.checked;
+  const raw=build(p,m);if(!raw.z.length){toast(t('noData'));return}
+  addSounding($('#mName').value.trim()||p.name,raw,gwl,a);queue.shift();let n=1;
+  if(all){queue=queue.filter(q=>{if(q.headers.length!==p.headers.length)return true;const r=build(q,m);if(r.z.length){addSounding(q.name,r,gwl,fin(q.a)?q.a:a);n++}return false})}
+  toast(t('imported')+' '+n);openMapper();
+ };
+ modal.classList.add('on');
+}
+let xlsxP=null;
+const loadXLSX=()=>xlsxP||(xlsxP=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=()=>{xlsxP=null;no(new Error(t('xlsxFail')))};document.head.appendChild(s)}));
+async function handleFiles(files){
+ for(const f of files){
+  try{
+   if(/\.xlsx?$/i.test(f.name)){
+    await loadXLSX();const wb=window.XLSX.read(await f.arrayBuffer(),{type:'array'});
+    for(const sn of wb.SheetNames){try{queue.push(...parseText(window.XLSX.utils.sheet_to_csv(wb.Sheets[sn],{FS:'\t'}),wb.SheetNames.length>1?f.name.replace(/\.[^.]+$/,'')+' – '+sn:f.name))}catch(e){}}
+   }else queue.push(...parseText(await f.text(),f.name));
+  }catch(e){toast(f.name+': '+e.message)}
+ }
+ if(queue.length)openMapper();
+}
+function openPaste(){
+ mbox.innerHTML=`<h3>${t('pasteT')}</h3><p class="note">${t('pasteH')}</p>
+ <label class="lab" for="pName">${t('name')}</label><input id="pName" type="text" value="CPT-${SND.length+1}">
+ <textarea id="pTxt" rows="12" style="margin-top:10px;font-family:monospace;font-size:14px"></textarea>
+ <div class="btns" style="margin-top:12px;justify-content:flex-end"><button id="pC">${t('cancel')}</button><button class="pri" id="pOk">${t('parse')}</button></div>`;
+ $('#pC').onclick=closeModal;
+ $('#pOk').onclick=()=>{try{queue.push(...parseText($('#pTxt').value,$('#pName').value||'CPT'));openMapper()}catch(e){toast(e.message)}};
+ modal.classList.add('on');$('#pTxt').focus();
+}
+
+/* ---------- demo data ---------- */
+function demo(){
+ SND=[];
+ for(let k=0;k<3;k++){
+  let seed=11+k*977;const r=()=>(seed=(seed*1664525+1013904223)%4294967296)/4294967296;
+  const gwl=1.8+k*0.4,off=[0,1.2,-0.8][k],end=20+k*1.5;let e=0;
+  const z=[],qc=[],fs=[],u2=[];
+  for(let d=0.1;d<=end;d+=0.05){
+   e=0.8*e+0.2*(r()-0.5)*2;const n=1+0.25*e+0.06*(r()-0.5);const u0=GW*Math.max(0,d-gwl);
+   let q,rf,du;
+   if(d<1.6)[q,rf,du]=[2.5+1.5*Math.sin(d*3),0.9,0];
+   else if(d<7.5+off)[q,rf,du]=[0.32+0.028*d,3.2,0.55];
+   else if(d<9.2+off)[q,rf,du]=[1.6+0.6*Math.sin(d*4),1.9,0.12];
+   else if(d<14.5+off*0.6)[q,rf,du]=[13+5*Math.sin((d-9)*1.3),0.55,-0.01];
+   else [q,rf,du]=[2.4+0.09*d,4.1,0.25];
+   const qk=q*1000*n;qc.push(qk);fs.push(qk*rf/100*(1+0.12*e));u2.push(u0+du*qk*(1+0.1*e));z.push(+d.toFixed(2));
+  }
+  SND.push({id:uid++,name:'CPT-0'+(k+1),color:COLORS[k],vis:true,gwl,a:0.8,raw:{z,qc,fs,u2}});
+ }
+ isDemo=true;S.title=lang==='zh'?'示範地盤 – CPT 疊加':'Demo site – CPT overlay';
+ recompute();persist();
+}
+
+/* ---------- plotting helpers ---------- */
+function nice(lo,hi,n){if(!(hi>lo))hi=lo+1;const span=hi-lo;let st=10**Math.floor(L10(span/n));const e=span/n/st;
+ st*=e>=7.5?10:e>=3.5?5:e>=1.5?2:1;const a=Math.floor(lo/st+1e-9)*st,b=Math.ceil(hi/st-1e-9)*st,ts=[];
+ for(let v=a;v<=b+st/2;v+=st)ts.push(+v.toFixed(10));return {lo:a,hi:b,t:ts}}
+const fmt=v=>{const a=Math.abs(v);return a>=1000?v.toFixed(0):String(+v.toPrecision(4))};
+const ew=(s,f)=>[...String(s)].reduce((a,c)=>a+(c.charCodeAt(0)>0x2e80?f:f*0.56),0);
+const tx=(x,y,s,o={})=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${o.f||11}"${o.a?` text-anchor="${o.a}"`:''}${o.w?` font-weight="${o.w}"`:''} fill="${o.c||'#1d2440'}"${o.r?` transform="rotate(${o.r} ${x.toFixed(1)} ${y.toFixed(1)})"`:''}>${esc(s)}</text>`;
+const visS=()=>SND.filter(s=>s.vis&&s.res&&s.res.z.length);
+function legendSVG(vis,x,y,w){let cx=x,cy=y,o='';
+ vis.forEach(s=>{const iw=26+ew(s.name,12)+18;if(cx+iw>x+w&&cx>x){cx=x;cy+=20}
+  o+=`<line x1="${cx}" y1="${cy-4}" x2="${cx+20}" y2="${cy-4}" stroke="${s.color}" stroke-width="3"/>`+tx(cx+26,cy,s.name,{f:12});cx+=iw});
+ return {o,h:cy-y+20}}
+function zoneSVG(x,y,w,one){let cx=x,cy=y,o=tx(x,y,t('zones'),{f:11,w:600});cy+=18;
+ for(let i=1;i<=9;i++){const lb=i+'  '+zn(i),iw=one?w:18+ew(lb,11)+16;if(!one&&cx+iw>x+w&&cx>x){cx=x;cy+=17}
+  o+=`<rect x="${cx}" y="${cy-10}" width="12" height="12" fill="${ZONES[i].c}" stroke="#0003"/>`+tx(cx+17,cy,lb,{f:11});if(one)cy+=17;else cx+=iw}
+ return {o,h:cy-y+(one?0:17)}}
+function depthRange(vis){const z0=parseFloat(S.z0),z1=parseFloat(S.z1);
+ const mx=Math.max(...vis.map(s=>s.res.z[s.res.z.length-1]));
+ const a=fin(z0)?z0:0,b=fin(z1)&&z1>a?z1:nice(a,mx,8).hi;return [a,b]}
+function pathOf(zs,vs,X,Y,cap){let d='',pen=false;const st=Math.max(1,Math.ceil(zs.length/cap));
+ for(let i=0;i<zs.length;i+=st){const v=vs[i];if(!fin(v)){pen=false;continue}d+=(pen?'L':'M')+X(v).toFixed(1)+' '+Y(zs[i]).toFixed(1);pen=true}return d}
+
+/* ---------- profile overlay ---------- */
+function drawProf(){
+ const box=$('#prof'),W0=box.clientWidth;if(!W0)return;
+ const vis=visS(),keys=S.tracks.filter(k=>TR[k]);
+ if(!vis.length){box.innerHTML=`<div class="empty">${t('empty')}</div>`;return}
+ if(!keys.length){box.innerHTML=`<div class="empty">${t('noTrack')}</div>`;return}
+ const L=58,R=18,gap=26,nT=keys.length;let tw=(W0-L-R-gap*(nT-1))/nT;if(tw<118)tw=118;
+ const W=Math.round(L+R+nT*tw+gap*(nT-1)),H=Math.max(360,+S.height||760);
+ const lg=legendSVG(vis,L,S.title?48:24,W-L-R);
+ const top=(S.title?48:24)+lg.h+64;
+ const zs=keys.some(k=>k==='Ic'||k==='sbt')?zoneSVG(L,0,W-L-R,false):null;
+ const bot=zs?zs.h+34:22,ph=H-top-bot;
+ const [z0,z1]=depthRange(vis),Y=z=>top+(z-z0)/(z1-z0)*ph;
+ const dt=nice(z0,z1,Math.max(4,Math.round(ph/55))).t.filter(v=>v>=z0-1e-9&&v<=z1+1e-9);
+ let o=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${FONT}"><rect width="${W}" height="${H}" fill="#fff"/>`;
+ if(S.title)o+=tx(L,28,S.title,{f:17,w:700,c:'#0b1f4b'});
+ o+=lg.o;
+ o+=tx(16,top+ph/2,t('depth'),{f:12,a:'middle',r:-90});
+ keys.forEach((k,ti)=>{
+  const T=TR[k],x0=L+ti*(tw+gap),cid='cp'+ti;
+  o+=`<defs><clipPath id="${cid}"><rect x="${x0}" y="${top}" width="${tw}" height="${ph}"/></clipPath></defs>`;
+  // title (wrap to 2 lines)
+  const nm=tn(k),words=nm.split(' ');let l1=nm,l2='';
+  if(ew(nm,12)>tw-4&&words.length>1){let i=words.length-1;while(i>1&&ew(words.slice(0,i).join(' '),12)>tw-4)i--;l1=words.slice(0,i).join(' ');l2=words.slice(i).join(' ')}
+  o+=tx(x0+tw/2,top-(l2?56:44),l1,{f:12,w:600,a:'middle'});if(l2)o+=tx(x0+tw/2,top-42,l2,{f:12,w:600,a:'middle'});
+  o+=tx(x0+tw/2,top-28,'('+T.u+')',{f:10.5,a:'middle',c:'#56607e'});
+  dt.forEach(v=>o+=`<line x1="${x0}" x2="${x0+tw}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#e3e7f0"/>`);
+  if(ti===0)dt.forEach(v=>o+=tx(x0-6,Y(v)+4,fmt(v),{f:11,a:'end'}));
+  if(T.sp){
+   const cw=tw/vis.length;
+   vis.forEach((s,j)=>{const r=s.res,cx=x0+j*cw;let i=0;
+    while(i<r.z.length){const zz=r.zone[i];let k2=i;while(k2+1<r.z.length&&r.zone[k2+1]===zz)k2++;
+     const za=i===0?r.z[0]:(r.z[i-1]+r.z[i])/2,zb=k2+1<r.z.length?(r.z[k2]+r.z[k2+1])/2:r.z[k2];
+     if(zz&&zb>z0&&za<z1)o+=`<rect x="${cx.toFixed(1)}" y="${Y(Math.max(za,z0)).toFixed(1)}" width="${(cw-(vis.length>1?2:0)).toFixed(1)}" height="${Math.max(0.5,Y(Math.min(zb,z1))-Y(Math.max(za,z0))).toFixed(1)}" fill="${ZONES[zz].c}"/>`;
+     i=k2+1}
+    o+=`<rect x="${cx.toFixed(1)}" y="${top-14}" width="${(cw-2).toFixed(1)}" height="6" fill="${s.color}"/>`;
+    if(cw>=34)o+=tx(cx+cw/2-1,top-18,s.name.length>8&&cw<60?s.name.slice(0,7)+'…':s.name,{f:9.5,a:'middle',c:'#56607e'});
+   });
+  }else{
+   const vals=vis.map(s=>T.g(s.res));
+   const ax=S.axes[k]||{},mn=parseFloat(ax.min),mx=parseFloat(ax.max),man=fin(mn)&&fin(mx)&&mx>mn,lg=k==='qt'&&S.qtLog;
+   let lo,hi;
+   if(man){lo=mn;hi=mx}else if(T.fix&&!lg){[lo,hi]=T.fix}else{
+    const all=[];vis.forEach((s,j)=>{const r=s.res;for(let i=0;i<r.z.length;i++)if(r.z[i]>=z0&&r.z[i]<=z1&&fin(vals[j][i]))all.push(vals[j][i]);if(T.u0)for(let i=0;i<r.z.length;i++)if(r.z[i]<=z1)all.push(r.u0[i])});
+    all.sort((a,b)=>a-b);if(!all.length)all.push(0,1);
+    lo=all[Math.floor(all.length*0.003)];hi=all[Math.floor((all.length-1)*0.997)];if(T.zero)lo=Math.min(0,lo);if(T.u0)hi=Math.max(hi,all[all.length-1]*0.6)}
+   let X,ticks;
+   if(lg){const a=Math.max(lo>0?lo:0.1,0.01),b=Math.max(hi,a*10),la=man?L10(a):Math.floor(L10(a)),lb=man?L10(b):Math.ceil(L10(b));
+    X=v=>x0+(L10(Math.max(v,1e-6))-la)/(lb-la)*tw;ticks=[];for(let e=Math.ceil(la);e<=Math.floor(lb);e++)ticks.push(10**e);
+    for(let e=Math.floor(la);e<lb;e++)for(let m=2;m<10;m++){const v=m*10**e;if(L10(v)>la&&L10(v)<lb)o+=`<line x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${top}" y2="${top+ph}" stroke="#f0f2f7"/>`}}
+   else{const nt=nice(lo,hi,Math.max(3,Math.floor(tw/34)));if(!man&&!T.fix){lo=nt.lo;hi=nt.hi}ticks=nt.t.filter(v=>v>=lo-1e-9&&v<=hi+1e-9);X=v=>x0+(v-lo)/(hi-lo)*tw}
+   if(T.bands)IC_BANDS.forEach(([a,b,zz])=>{const xa=Math.max(x0,X(a)),xb=Math.min(x0+tw,X(b));if(xb>xa)o+=`<rect x="${xa.toFixed(1)}" y="${top}" width="${(xb-xa).toFixed(1)}" height="${ph}" fill="${ZONES[zz].c}" opacity=".28"/>`});
+   const lw=Math.max(...ticks.map(v=>ew(fmt(v),10.5))),every=ticks.length>1&&tw/(ticks.length-1)<lw+14?2:1;
+   ticks.forEach((v,ti2)=>{const xx=X(v).toFixed(1);o+=`<line x1="${xx}" x2="${xx}" y1="${top}" y2="${top+ph}" stroke="#e3e7f0"/><line x1="${xx}" x2="${xx}" y1="${top-4}" y2="${top}" stroke="#1d2440"/>`+(ti2%every?'':tx(+xx,top-8,fmt(v),{f:10.5,a:Math.abs(+xx-x0)<3?'start':Math.abs(+xx-x0-tw)<3?'end':'middle'}))});
+   o+=`<g clip-path="url(#${cid})">`;
+   vis.forEach((s,j)=>{
+    if(T.u0)o+=`<path d="${pathOf(s.res.z,s.res.u0,X,Y,S.ptsMax)}" fill="none" stroke="${s.color}" stroke-width="1" stroke-dasharray="5 3" opacity=".8"/>`;
+    o+=`<path d="${pathOf(s.res.z,vals[j],X,Y,S.ptsMax)}" fill="none" stroke="${s.color}" stroke-width="1.3" stroke-linejoin="round"/>`});
+   o+='</g>';
+  }
+  o+=`<rect x="${x0}" y="${top}" width="${tw}" height="${ph}" fill="none" stroke="#1d2440"/>`;
+ });
+ if(zs)o+=zoneSVG(L,top+ph+30,W-L-R,false).o;
+ box.innerHTML=o+'</svg>';
+}
+
+/* ---------- SBTn chart ---------- */
+function drawSBT(){
+ const box=$('#sbtFig'),W=box.clientWidth;if(!W)return;
+ const vis=visS();if(!vis.length){box.innerHTML=`<div class="empty">${t('empty')}</div>`;return}
+ const side=W>=820,L=62,R=18,ps=Math.round(Math.max(240,Math.min(580,(side?W-250:W)-L-R)));
+ const ttl=S.title||t('sbtTitle');
+ const lg=legendSVG(vis,L,50,(side?ps:W-L-R));const T=50+lg.h+8;
+ const zb=side?null:zoneSVG(L,0,W-L-R,false);
+ const H=Math.round(T+ps+48+(zb?zb.h+16:0));
+ const X=f=>L+(L10(f)+1)/2*ps,Y=q=>T+(3-L10(q))/3*ps;
+ let o=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${FONT}"><rect width="${W}" height="${H}" fill="#fff"/>`;
+ o+=tx(L,28,ttl,{f:17,w:700,c:'#0b1f4b'})+lg.o;
+ o+=`<defs><clipPath id="sbc"><rect x="${L}" y="${T}" width="${ps}" height="${ps}"/></clipPath></defs>`;
+ for(let e=-1;e<1;e++)for(let m=1;m<10;m++){const v=m*10**e,x=X(v).toFixed(1);o+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ps}" stroke="${m===1?'#cfd5e3':'#eef0f5'}"/>`}
+ for(let e=0;e<3;e++)for(let m=1;m<10;m++){const v=m*10**e,y=Y(v).toFixed(1);o+=`<line x1="${L}" x2="${L+ps}" y1="${y}" y2="${y}" stroke="${m===1?'#cfd5e3':'#eef0f5'}"/>`}
+ [0.1,1,10].forEach(v=>o+=tx(X(v),T+ps+16,fmt(v),{f:11,a:'middle'}));[1,10,100,1000].forEach(v=>o+=tx(L-6,Y(v)+4,fmt(v),{f:11,a:'end'}));
+ o+=tx(L+ps/2,T+ps+36,lang==='zh'?'正規化摩擦比 Fr (%)':'Normalised friction ratio Fr (%)',{f:12,a:'middle'});
+ o+=tx(18,T+ps/2,lang==='zh'?'正規化錐尖阻力 Qtn':'Normalised cone resistance Qtn',{f:12,a:'middle',r:-90});
+ o+=`<g clip-path="url(#sbc)">`;
+ const [z0,z1]=depthRange(vis);
+ vis.forEach(s=>{const r=s.res;
+  const idx=[];for(let i=0;i<r.z.length;i++)if(r.z[i]>=z0&&r.z[i]<=z1&&r.Qtn[i]>0&&r.Fr[i]>0)idx.push(i);
+  const st=Math.max(1,Math.ceil(idx.length/S.ptsMax));
+  let d='';for(let j=0;j<idx.length;j+=st){const i=idx[j];d+=`M${X(r.Fr[i]).toFixed(1)} ${Y(r.Qtn[i]).toFixed(1)}h0`}
+  o+=`<path d="${d}" stroke="${s.color}" stroke-width="4.5" stroke-linecap="round" opacity=".55" fill="none"/>`});
+ const line=(pts,dash)=>`<path d="${pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('')}" fill="none" stroke="#1d2440" stroke-width="1.4"${dash?' stroke-dasharray="4 3"':''}/>`;
+ [1.31,2.05,2.6,2.95,3.6].forEach(ic=>{const p=[];for(let x=-1;x<=1.0001;x+=0.01){const dx=x+1.22;if(dx>ic)break;const y=3.47-Math.sqrt(ic*ic-dx*dx);p.push([X(10**x),Y(10**y)])}if(p.length>1)o+=line(p)});
+ {const p=[];for(let f=0.1;f<=3;f+=0.02)p.push([X(f),Y(12*Math.exp(-1.4*f))]);o+=line(p)}
+ {const p=[];for(let f=1.5;f<=10;f+=0.05){const d=0.005*(f-1)-0.0003*(f-1)**2-0.002;if(d>0&&1/d<=1200)p.push([X(f),Y(1/d)])}o+=line(p,1);
+  const d=0.005*3.5-0.0003*3.5**2-0.002;o+=line([[X(4.5),Y(1/d)],[X(4.5),Y(1000)]],1)}
+ o+='</g>';
+ const lab=[[1,0.2,3],[2,5,1.8],[3,3,6],[4,1.5,12],[5,0.9,30],[6,0.5,100],[7,0.2,600],[8,2.5,500],[9,7,300]];
+ lab.forEach(([z,f,q])=>{o+=`<circle cx="${X(f).toFixed(1)}" cy="${Y(q).toFixed(1)}" r="9" fill="#fff" stroke="${ZONES[z].c}" stroke-width="2"/>`+tx(X(f),Y(q)+4,String(z),{f:11,w:700,a:'middle'})});
+ o+=`<rect x="${L}" y="${T}" width="${ps}" height="${ps}" fill="none" stroke="#1d2440"/>`;
+ o+=side?zoneSVG(L+ps+30,T+10,200,true).o:zoneSVG(L,T+ps+62,W-L-R,false).o;
+ box.innerHTML=o+'</svg>';
+}
+
+/* ---------- results table ---------- */
+const COLS=[['z','z','m',2],['qt','qt','MPa',3,v=>v/1000],['fs','fs','kPa',1],['u2','u2','kPa',1],['u0','u0','kPa',1],['Rf','Rf','%',2],['gam','γ','kN/m³',1],['sv','σv0','kPa',1],['svp',"σ'v0",'kPa',1],['Qt1','Qt1','',1],['Fr','Fr','%',2],['Bq','Bq','',3],['Qtn','Qtn','',1],['Ic','Ic','',2],['zone','SBTn','',0],['Su','Su','kPa',1],['OCR','OCR','',2],['phi',"φ'",'°',1],['Dr','Dr','%',0],['N60','N60','',1],['Vs','Vs','m/s',0],['M','M','MPa',2,v=>v/1000]];
+function drawTab(){
+ const sel=$('#tS'),cur=sel.value;
+ sel.innerHTML=SND.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
+ if(SND.some(s=>String(s.id)===cur))sel.value=cur;
+ const s=SND.find(x=>String(x.id)===sel.value);
+ if(!s){$('#rtab').innerHTML=`<tr><td class="empty">${t('empty')}</td></tr>`;$('#tabNote').textContent='';return}
+ const r=s.res,n=Math.min(r.z.length,600);
+ let h='<thead><tr>'+COLS.map(c=>`<th>${c[1]}${c[2]?'<br><small>'+c[2]+'</small>':''}</th>`).join('')+'</tr></thead><tbody>';
+ for(let i=0;i<n;i++)h+='<tr>'+COLS.map(c=>{let v=r[c[0]][i];if(c[4]&&fin(v))v=c[4](v);
+  return c[0]==='zone'?`<td style="text-align:center"><span style="display:inline-block;width:10px;height:10px;background:${ZONES[v].c};margin-right:4px"></span>${v||'–'}</td>`:`<td>${fin(v)?v.toFixed(c[3]):'–'}</td>`}).join('')+'</tr>';
+ $('#rtab').innerHTML=h+'</tbody>';
+ $('#tabNote').textContent=r.z.length>n?t('rowsShown',{n,m:r.z.length}):'';
+}
+function csvOf(list){
+ const hd=['Sounding',...COLS.map(c=>c[1]+(c[2]?' ('+c[2]+')':''))];
+ const q=v=>/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+ let out=hd.map(q).join(',')+'\n';
+ list.forEach(s=>{const r=s.res;for(let i=0;i<r.z.length;i++)out+=[q(s.name),...COLS.map(c=>{let v=r[c[0]][i];if(c[4]&&fin(v))v=c[4](v);return fin(v)?(+v.toFixed(Math.max(c[3],3))).toString():''})].join(',')+'\n'});
+ return out;
+}
+
+/* ---------- sidebar & controls ---------- */
+function drawList(){
+ $('#slist').innerHTML=SND.length?SND.map(s=>{const r=s.res;return `<div class="snd" data-id="${s.id}">
+  <div class="top"><input type="checkbox" data-k="vis"${s.vis?' checked':''} aria-label="show"><input type="color" data-k="color" value="${s.color}" aria-label="colour"><input type="text" data-k="name" value="${esc(s.name)}" aria-label="${t('name')}"><button class="del" data-del="${s.id}" aria-label="${t('del')}">✕</button></div>
+  <div class="meta">${r.z.length} ${t('pts')} · ${r.z[0].toFixed(2)}–${r.z[r.z.length-1].toFixed(2)} m${isDemo?' · '+t('demo'):''}</div>
+  <div class="g2"><label><span class="lab" style="margin:0">GWL (m)</span><input type="number" step="0.1" data-k="gwl" value="${s.gwl}"></label><label><span class="lab" style="margin:0">a</span><input type="number" step="0.01" data-k="a" value="${s.a}"></label></div></div>`}).join(''):`<p class="note">${t('empty')}</p>`;
+}
+function drawChips(){
+ $('#chips').innerHTML=Object.keys(TR).map(k=>`<label class="chip"><input type="checkbox" data-tr="${k}"${S.tracks.includes(k)?' checked':''}>${esc(tn(k))}</label>`).join('');
+ $('#axt').innerHTML=`<tr><th></th><th>${t('min')}</th><th>${t('max')}</th></tr>`+S.tracks.filter(k=>!TR[k].sp).map(k=>{const a=S.axes[k]||{};return `<tr><td>${esc(tn(k))} (${TR[k].u})</td><td><input type="number" data-ax="${k}" data-m="min" value="${a.min??''}" placeholder="${t('auto')}"></td><td><input type="number" data-ax="${k}" data-m="max" value="${a.max??''}" placeholder="${t('auto')}"></td></tr>`}).join('');
+}
+let tab='prof';
+function renderAll(){drawList();if(tab==='prof')drawProf();else if(tab==='sbt')drawSBT();else if(tab==='tab')drawTab();$('#demoNote').hidden=!isDemo}
+function applyLang(){
+ document.body.classList.toggle('en',lang==='en');document.documentElement.lang=lang==='zh'?'zh-Hant':'en';
+ document.title=lang==='zh'?'CPT 分析及疊加繪圖工具':'CPT interpretation & overlay plots';
+ $('#bLang').textContent=lang==='zh'?'English':'中文';
+ $$('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));drawChips();renderAll();
+}
+function syncInputs(){
+ $('#pGm').value=S.gamMode;$('#pGc').value=S.gamConst;$('#pNkt').value=S.Nkt;$('#pKo').value=S.kOCR;$('#pPts').value=S.ptsMax;
+ $('#pGwl').value=S.defGwl;$('#pA').value=S.defA;$('#pTitle').value=S.title;$('#pTitle2').value=S.title;
+ $('#pZ0').value=S.z0;$('#pZ1').value=S.z1;$('#pH').value=S.height;$('#pLog').checked=S.qtLog;$('#pGc').disabled=S.gamMode==='auto';
+}
+
+let tT=0;
+function toast(msg,undo){const el=$('#toast');$('#tmsg').textContent=msg;$$('button',el).forEach(b=>b.remove());
+ if(undo){const b=document.createElement('button');b.textContent=t('undo');b.onclick=()=>{undo();el.style.display='none'};el.appendChild(b)}
+ el.style.display='flex';clearTimeout(tT);tT=setTimeout(()=>el.style.display='none',undo?6000:3200)}
+
+/* ---------- export ---------- */
+let dlP=null;
+try{if(window.claude&&typeof window.claude.use==='function')dlP=window.claude.use('downloads').catch(()=>null)}catch(e){}
+async function saveFile(name,data){
+ const dl=dlP?await Promise.race([dlP,new Promise(r=>setTimeout(()=>r(null),2500))]):null;
+ if(dl){try{const r=await dl.save({filename:name,data});if(r&&r.status==='saved')toast(t('saved')+': '+name)}catch(e){toast(e&&e.code==='declined'?t('declined'):t('saveFail')+(e&&e.message?': '+e.message:''))}return}
+ const blob=data instanceof Blob?data:new Blob([data],{type:'application/octet-stream'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+ setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast(t('saved')+': '+name);
+}
+const fname=b=>(S.title||'CPT').replace(/[\\/:*?"<>|]+/g,'_').slice(0,60)+'_'+b;
+function svgText(id){const s=$('#'+id+' svg');return s?'<?xml version="1.0" encoding="UTF-8"?>\n'+s.outerHTML:null}
+function svgPNG(id){return new Promise((ok,no)=>{const s=$('#'+id+' svg');if(!s)return no(new Error(t('empty')));
+ const w=+s.getAttribute('width'),h=+s.getAttribute('height'),img=new Image();
+ img.onload=()=>{const c=document.createElement('canvas');c.width=w*2;c.height=h*2;const g=c.getContext('2d');g.scale(2,2);g.drawImage(img,0,0);c.toBlob(b=>b?ok(b):no(new Error('png')),'image/png')};
+ img.onerror=()=>no(new Error('png'));img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s.outerHTML)})}
+async function doExport(kind){
+ try{
+  if(kind==='prof-svg'){const x=svgText('prof');if(x)await saveFile(fname('profiles.svg'),x)}
+  else if(kind==='sbt-svg'){const x=svgText('sbtFig');if(x)await saveFile(fname('SBTn.svg'),x)}
+  else if(kind==='prof-png')await saveFile(fname('profiles.png'),await svgPNG('prof'));
+  else if(kind==='sbt-png')await saveFile(fname('SBTn.png'),await svgPNG('sbtFig'));
+  else if(kind==='csv-one'){const s=SND.find(x=>String(x.id)===$('#tS').value);if(s)await saveFile(s.name.replace(/[\\/:*?"<>|]+/g,'_')+'_results.csv','﻿'+csvOf([s]))}
+  else if(kind==='csv-all'){if(SND.length)await saveFile(fname('all_results.csv'),'﻿'+csvOf(SND))}
+  else if(kind==='csv-copy'){const s=SND.find(x=>String(x.id)===$('#tS').value);if(s){await navigator.clipboard.writeText(csvOf([s]));toast(t('copied'))}}
+ }catch(e){toast(t('saveFail')+': '+e.message)}
+}
+
+/* ---------- events ---------- */
+$('#file').onchange=e=>{handleFiles([...e.target.files]);e.target.value=''};
+['#bImport','#bImport2'].forEach(s=>$(s).onclick=()=>$('#file').click());
+$('#bPaste').onclick=openPaste;
+$('#bDemo').onclick=demo;
+$('#bTpl').onclick=()=>saveFile('CPT_template.csv','Depth (m),qc (MPa),fs (kPa),u2 (kPa)\n0.10,1.25,12.0,0.0\n0.15,1.31,13.5,0.5\n0.20,1.40,14.1,0.8\n');
+$('#bLang').onclick=()=>{lang=lang==='zh'?'en':'zh';applyLang();persist()};
+modal.addEventListener('click',e=>{if(e.target===modal&&!queue.length)closeModal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.classList.contains('on')){queue=[];closeModal();renderAll()}});
+$$('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;$$('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
+ ['prof','sbt','tab','help'].forEach(v=>$('#v-'+v).hidden=v!==tab);renderAll()});
+$('#slist').addEventListener('input',e=>{const el=e.target,k=el.dataset.k,c=el.closest('.snd');if(!k||!c)return;
+ const s=SND.find(x=>x.id===+c.dataset.id);if(!s)return;
+ if(k==='vis')s.vis=el.checked;else if(k==='gwl'||k==='a'){const v=parseFloat(el.value);if(!fin(v))return;s[k]=v;compute(s)}else s[k]=el.value;
+ if(tab==='prof')drawProf();else if(tab==='sbt')drawSBT();else if(tab==='tab'&&k!=='vis'&&k!=='color'){const f=document.activeElement;drawTab();f&&f.focus()}
+ persist()});
+$('#slist').addEventListener('change',e=>{if(e.target.dataset.k==='name'&&tab==='tab')drawTab()});
+$('#slist').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;
+ const i=SND.findIndex(x=>x.id===+b.dataset.del);if(i<0)return;const [s]=SND.splice(i,1);
+ renderAll();persist();toast(t('deleted')+': '+s.name,()=>{SND.splice(i,0,s);renderAll();persist()})});
+$('#chips').addEventListener('change',e=>{const k=e.target.dataset.tr;if(!k)return;
+ S.tracks=Object.keys(TR).filter(x=>x===k?e.target.checked:S.tracks.includes(x));drawChips();drawProf();persist()});
+$('#axt').addEventListener('input',e=>{const k=e.target.dataset.ax;if(!k)return;S.axes[k]={...(S.axes[k]||{}),[e.target.dataset.m]:e.target.value};drawProf();persist()});
+const bind=(id,key,fn)=>$(id).addEventListener('input',e=>{const el=e.target;S[key]=el.type==='checkbox'?el.checked:el.type==='number'&&key!=='z0'&&key!=='z1'?(fin(parseFloat(el.value))?parseFloat(el.value):S[key]):el.value;fn();persist()});
+const replot=()=>{if(tab==='prof')drawProf();else if(tab==='sbt')drawSBT()};
+bind('#pGm','gamMode',()=>{$('#pGc').disabled=S.gamMode==='auto';recompute()});
+bind('#pGc','gamConst',recompute);bind('#pNkt','Nkt',recompute);bind('#pKo','kOCR',recompute);
+bind('#pPts','ptsMax',replot);bind('#pGwl','defGwl',()=>{});bind('#pA','defA',()=>{});
+bind('#pTitle','title',()=>{$('#pTitle2').value=S.title;replot()});bind('#pTitle2','title',()=>{$('#pTitle').value=S.title;replot()});
+bind('#pZ0','z0',replot);bind('#pZ1','z1',replot);bind('#pH','height',replot);bind('#pLog','qtLog',replot);
+$$('[data-exp]').forEach(b=>b.onclick=()=>doExport(b.dataset.exp));
+let dragN=0;
+document.addEventListener('dragenter',e=>{e.preventDefault();dragN++;document.body.classList.add('drop')});
+document.addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('drop')}});
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.classList.remove('drop');if(e.dataTransfer.files.length)handleFiles([...e.dataTransfer.files])});
+let raf=0;const roFig=new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(replot)});
+roFig.observe($('#prof'));roFig.observe($('#sbtFig'));
+
+/* ---------- start ---------- */
+if(restore()&&SND.length)SND.forEach(compute);else demo();
+syncInputs();applyLang();
+}
+</script>
+</body>
+</html>
